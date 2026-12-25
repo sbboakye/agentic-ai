@@ -1,0 +1,101 @@
+import time
+from pathlib import Path
+
+import duckdb
+import pytest
+
+from q2q.database import MAX_ROWS, run_query
+from q2q.domain import QueryError, Rows
+
+ENDLESS = "SELECT count(*) FROM range(100000000000) a, range(1000000) b"
+
+
+def error_message(path: Path, sql: str) -> str:
+    result = run_query(path, sql)
+    assert isinstance(result, QueryError), result
+    return result.message
+
+
+def test_returns_columns_and_rows(shop: Path) -> None:
+    sql = "SELECT order_id, status FROM orders ORDER BY order_id LIMIT 2"
+    assert run_query(shop, sql) == Rows(
+        columns=("order_id", "status"), rows=((1, "CMP"), (2, "SHP"))
+    )
+
+
+def test_empty_result_keeps_its_columns(shop: Path) -> None:
+    sql = "SELECT order_id FROM orders WHERE status = 'completed'"
+    assert run_query(shop, sql) == Rows(columns=("order_id",), rows=())
+
+
+@pytest.mark.parametrize(
+    "sql",
+    ["SELECT 1;", "WITH t AS (SELECT 1 AS n) SELECT n FROM t", "-- note\nSELECT 1"],
+)
+def test_accepts_one_select_however_it_is_written(shop: Path, sql: str) -> None:
+    result = run_query(shop, sql)
+    assert isinstance(result, Rows)
+    assert result.rows == ((1,),)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DELETE FROM orders",
+        "CREATE TEMP TABLE t AS SELECT 1",
+        "SET memory_limit = '9GB'",
+        "ATTACH ':memory:' AS other",
+    ],
+)
+def test_rejects_anything_but_select(shop: Path, sql: str) -> None:
+    assert "Only a SELECT" in error_message(shop, sql)
+
+
+@pytest.mark.parametrize("sql", ["", "-- only a comment", "SELECT 1; SELECT 2"])
+def test_rejects_anything_but_one_statement(shop: Path, sql: str) -> None:
+    assert "exactly one statement" in error_message(shop, sql)
+
+
+@pytest.mark.parametrize(
+    "sql", ["SELECT * FROM read_csv('/etc/passwd')", "SELECT * FROM glob('/etc/*')"]
+)
+def test_cannot_reach_files(shop: Path, sql: str) -> None:
+    assert "disabled by configuration" in error_message(shop, sql)
+
+
+def test_misspelled_column_keeps_the_database_message(shop: Path) -> None:
+    message = error_message(shop, "SELECT statuz FROM orders")
+    assert "statuz" in message
+    assert "Candidate bindings" in message
+
+
+def test_syntax_error_is_a_value(shop: Path) -> None:
+    assert "syntax error" in error_message(shop, "SELEC 1")
+
+
+def test_malformed_text_is_a_value(shop: Path) -> None:
+    assert error_message(shop, "SELECT '\ud800'")
+
+
+def test_stops_a_query_that_never_finishes(shop: Path) -> None:
+    started = time.monotonic()
+    result = run_query(shop, ENDLESS, timeout_seconds=0.3)
+    assert result == QueryError("Query stopped: it ran longer than 0.3 seconds.")
+    assert time.monotonic() - started < 3
+
+
+def test_default_time_limit_is_five_seconds(shop: Path) -> None:
+    started = time.monotonic()
+    assert "longer than 5 seconds" in error_message(shop, ENDLESS)
+    assert 4.5 < time.monotonic() - started < 8
+
+
+def test_keeps_at_most_1000_rows(shop: Path) -> None:
+    result = run_query(shop, "SELECT * FROM range(5000)")
+    assert isinstance(result, Rows)
+    assert len(result.rows) == MAX_ROWS == 1000
+
+
+def test_missing_database_is_our_fault_so_it_raises(tmp_path: Path) -> None:
+    with pytest.raises(duckdb.IOException):
+        run_query(tmp_path / "missing.duckdb", "SELECT 1")

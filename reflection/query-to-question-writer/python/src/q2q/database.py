@@ -10,6 +10,12 @@ from q2q.domain import QueryError, Rows
 MAX_ROWS = 1000
 
 
+def create_database(path: Path, seed_sql: str) -> None:
+    """Create a new database file from our own seed script."""
+    with duckdb.connect(str(path)) as connection:
+        connection.execute(seed_sql)
+
+
 def run_query(path: Path, sql: str, timeout_seconds: float = 5) -> Rows | QueryError:
     """Run one SELECT. A bad query returns a QueryError and never raises.
 

@@ -1,6 +1,21 @@
 from collections import Counter
+from pathlib import Path
 
-from eval.questions import QUESTIONS
+import pytest
+
+from eval.questions import QUESTIONS, Question
+from q2q.database import run_query
+from q2q.domain import Rows
+from q2q.grade import same_result
+
+
+@pytest.mark.parametrize("question", QUESTIONS, ids=lambda question: question.id)
+def test_reference_query_gives_the_expected_answer(
+    shop: Path, question: Question
+) -> None:
+    result = run_query(shop, question.reference_sql)
+    assert isinstance(result, Rows), result
+    assert same_result(question.expected, result.rows, question.ordered), result.rows
 
 
 def test_there_are_20_questions_with_unique_ids() -> None:

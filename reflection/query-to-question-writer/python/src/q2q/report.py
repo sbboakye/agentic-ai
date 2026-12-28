@@ -32,6 +32,10 @@ def cost_in_dollars(usage: Usage) -> float:
     ) / 1_000_000
 
 
+def _score(runs: Sequence[DraftRun]) -> str:
+    return f"{sum(run.outcome == 'correct' for run in runs)} of {len(runs)}"
+
+
 def summarise(runs: Sequence[DraftRun]) -> str:
     kinds: list[str] = []
     for run in runs:
@@ -64,7 +68,3 @@ def summarise(runs: Sequence[DraftRun]) -> str:
             *(warning if failed else []),
         ]
     )
-
-
-def _score(runs: Sequence[DraftRun]) -> str:
-    return f"{sum(run.outcome == 'correct' for run in runs)} of {len(runs)}"

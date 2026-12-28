@@ -16,6 +16,20 @@ def create_database(path: Path, seed_sql: str) -> None:
         connection.execute(seed_sql)
 
 
+def _run_select(
+    connection: duckdb.DuckDBPyConnection, sql: str
+) -> Rows | QueryError:
+    statements = connection.extract_statements(sql)
+    if len(statements) != 1:
+        return QueryError(f"Send exactly one statement, not {len(statements)}.")
+    statement = statements[0]
+    if statement.type != duckdb.StatementType.SELECT:
+        return QueryError(f"Only a SELECT is allowed, not {statement.type.name}.")
+    cursor = connection.execute(statement)
+    rows = tuple(tuple(row) for row in cursor.fetchmany(MAX_ROWS))
+    return Rows(columns=tuple(column[0] for column in cursor.description or ()), rows=rows)
+
+
 def run_query(path: Path, sql: str, timeout_seconds: float = 5) -> Rows | QueryError:
     """Run one SELECT. A bad query returns a QueryError and never raises.
 
@@ -46,17 +60,3 @@ def run_query(path: Path, sql: str, timeout_seconds: float = 5) -> Rows | QueryE
             # Wait for the timer, so it can never touch a closed connection.
             timer.cancel()
             timer.join()
-
-
-def _run_select(
-    connection: duckdb.DuckDBPyConnection, sql: str
-) -> Rows | QueryError:
-    statements = connection.extract_statements(sql)
-    if len(statements) != 1:
-        return QueryError(f"Send exactly one statement, not {len(statements)}.")
-    statement = statements[0]
-    if statement.type != duckdb.StatementType.SELECT:
-        return QueryError(f"Only a SELECT is allowed, not {statement.type.name}.")
-    cursor = connection.execute(statement)
-    rows = tuple(tuple(row) for row in cursor.fetchmany(MAX_ROWS))
-    return Rows(columns=tuple(column[0] for column in cursor.description or ()), rows=rows)

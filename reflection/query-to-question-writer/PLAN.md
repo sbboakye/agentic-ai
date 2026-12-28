@@ -37,7 +37,7 @@ Published work gives you something to test against. One study found that models 
 
 | Choice | Reason |
 |---|---|
-| Python 3.13, not Scala | It matches the course labs and keeps attention on reflection. The design in section 4 carries over to Scala directly. |
+| Python 3.14, not Scala | It matches the course labs and keeps attention on reflection. The design in section 4 carries over to Scala directly. |
 | DuckDB, a database that runs inside your program | No server to set up, and its error messages are clear. |
 | `claude-haiku-5-5`, a small and cheap model | A stronger model may get nearly everything right first time, which leaves reflection nothing to fix. Keep the model name in one setting so you can switch. |
 | At most 2 rewrites | Enough to see whether the second one adds anything. |

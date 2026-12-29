@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" role="img" aria-labelledby="t d">
+<title id="t">How the program corrects its own database query</title>
+<desc id="d">A loop with four steps: write a query, run it, review it, decide. The first query finds 0 completed orders because it guesses the wrong status code. The model sees that result, changes the code to CMP, and the second query finds 693.</desc>
+<style>
+text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;fill:#1f2937;text-anchor:middle}
+.h{font-size:20px;font-weight:600} .s{font-size:14px;fill:#4b5563} .q{font-size:20px;font-weight:600}
+.m{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:21px} .pt{font-size:18px;font-weight:600} .pe{font-size:16px;fill:#4b5563}
+.bad{fill:#b42318;font-weight:700} .good{fill:#13713f;font-weight:700}
+.line{stroke:#94a3b8;stroke-width:2.5;fill:none} .dot{fill:#2563eb}
+@keyframes p1{0%,13.27%{opacity:1}14.29%,98.98%{opacity:0}100%{opacity:1}}
+.p1{opacity:0;animation:p1 24.5s linear infinite}
+@keyframes p2{0%,14.29%{opacity:0}15.31%,27.55%{opacity:1}28.57%,100%{opacity:0}}
+.p2{opacity:0;animation:p2 24.5s linear infinite}
+@keyframes p3{0%,28.57%{opacity:0}29.59%,41.84%{opacity:1}42.86%,100%{opacity:0}}
+.p3{opacity:0;animation:p3 24.5s linear infinite}
+@keyframes p4{0%,42.86%{opacity:0}43.88%,56.12%{opacity:1}57.14%,100%{opacity:0}}
+.p4{opacity:0;animation:p4 24.5s linear infinite}
+@keyframes p5{0%,57.14%{opacity:0}58.16%,70.41%{opacity:1}71.43%,100%{opacity:0}}
+.p5{opacity:0;animation:p5 24.5s linear infinite}
+@keyframes p6{0%,71.43%{opacity:0}72.45%,84.69%{opacity:1}85.71%,100%{opacity:0}}
+.p6{opacity:0;animation:p6 24.5s linear infinite}
+@keyframes p7{0%,85.71%{opacity:0}86.73%,98.98%{opacity:1}100%,100%{opacity:0}}
+.p7{opacity:0;animation:p7 24.5s linear infinite}
+@keyframes d1{0%,11.39%{opacity:0;transform:translate(212px,150px)}11.43%{opacity:1;transform:translate(212px,150px)}14.29%{opacity:1;transform:translate(268px,150px)}14.49%,100%{opacity:0;transform:translate(268px,150px)}}
+.d1{opacity:0;animation:d1 24.5s linear infinite}
+@keyframes d2{0%,25.67%{opacity:0;transform:translate(452px,150px)}25.71%{opacity:1;transform:translate(452px,150px)}28.57%{opacity:1;transform:translate(508px,150px)}28.78%,100%{opacity:0;transform:translate(508px,150px)}}
+.d2{opacity:0;animation:d2 24.5s linear infinite}
+@keyframes d3{0%,39.96%{opacity:0;transform:translate(692px,150px)}40.00%{opacity:1;transform:translate(692px,150px)}42.86%{opacity:1;transform:translate(748px,150px)}43.06%,100%{opacity:0;transform:translate(748px,150px)}}
+.d3{opacity:0;animation:d3 24.5s linear infinite}
+@keyframes d4{0%,51.80%{opacity:0;transform:translate(840px,192px)}51.84%{opacity:1;transform:translate(840px,192px)}52.25%{opacity:1;transform:translate(840px,236px)}56.73%{opacity:1;transform:translate(360px,236px)}57.14%{opacity:1;transform:translate(360px,192px)}57.35%,100%{opacity:0;transform:translate(360px,192px)}}
+.d4{opacity:0;animation:d4 24.5s linear infinite}
+@keyframes d5{0%,68.53%{opacity:0;transform:translate(452px,150px)}68.57%{opacity:1;transform:translate(452px,150px)}71.43%{opacity:1;transform:translate(508px,150px)}71.63%,100%{opacity:0;transform:translate(508px,150px)}}
+.d5{opacity:0;animation:d5 24.5s linear infinite}
+@keyframes d6{0%,82.82%{opacity:0;transform:translate(692px,150px)}82.86%{opacity:1;transform:translate(692px,150px)}85.71%{opacity:1;transform:translate(748px,150px)}85.92%,100%{opacity:0;transform:translate(748px,150px)}}
+.d6{opacity:0;animation:d6 24.5s linear infinite}
+@media (prefers-reduced-motion:reduce){[class^="p"],[class^="d"]{animation:none} .p7{opacity:1}}
+</style>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#94a3b8"/></marker></defs>
+<rect x="1" y="1" width="958" height="468" rx="14" fill="#f8fafc" stroke="#d5dde7"/>
+<text class="s" x="480" y="34">Someone asks</text>
+<text class="q" x="480" y="64">“How many completed orders are there?”</text>
+<path class="line" d="M212 150H266" marker-end="url(#a)"/>
+<path class="line" d="M452 150H506" marker-end="url(#a)"/>
+<path class="line" d="M692 150H746" marker-end="url(#a)"/>
+<path class="line" d="M840 192V236H360V196" marker-end="url(#a)"/>
+<text class="s" x="600" y="226">the query changed: run the new one</text>
+<rect x="30" y="105" width="180" height="85" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="270" y="105" width="180" height="85" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="510" y="105" width="180" height="85" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect x="750" y="105" width="180" height="85" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<rect class="p1" x="30" y="105" width="180" height="85" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+<rect class="p2" x="270" y="105" width="180" height="85" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+<rect class="p3" x="510" y="105" width="180" height="85" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+<rect class="p4" x="750" y="105" width="180" height="85" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+<rect class="p5" x="270" y="105" width="180" height="85" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+<rect class="p6" x="510" y="105" width="180" height="85" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+<rect class="p7" x="750" y="105" width="180" height="85" rx="10" fill="#dbeafe" stroke="#2563eb" stroke-width="3"/>
+<text class="h" x="120" y="142">1. Write</text><text class="s" x="120" y="168">the model writes a query</text>
+<text class="h" x="360" y="142">2. Run</text><text class="s" x="360" y="168">the database runs it</text>
+<text class="h" x="600" y="142">3. Review</text><text class="s" x="600" y="168">the model checks its work</text>
+<text class="h" x="840" y="142">4. Decide</text><text class="s" x="840" y="168">stop, or try again?</text>
+<g class="d1"><circle class="dot" r="8"/></g>
+<g class="d2"><circle class="dot" r="8"/></g>
+<g class="d3"><circle class="dot" r="8"/></g>
+<g class="d4"><circle class="dot" r="8"/></g>
+<g class="d5"><circle class="dot" r="8"/></g>
+<g class="d6"><circle class="dot" r="8"/></g>
+<rect x="30" y="265" width="900" height="150" rx="10" fill="#fff" stroke="#cbd5e1" stroke-width="1.5"/>
+<g class="p1"><text class="pt" x="480" y="300">The model writes a first query</text><text class="m" x="480" y="345">... WHERE status = 'completed'</text><text class="pe" x="480" y="386">It has to guess how the shop writes “completed” in its data.</text></g>
+<g class="p2"><text class="pt" x="480" y="300">The database runs the query</text><text class="m bad" x="480" y="345">Result: 0</text><text class="pe" x="480" y="386">No error, but no completed orders either.</text></g>
+<g class="p3"><text class="pt" x="480" y="300">The model reviews its query, and now sees the result</text><text class="m" x="480" y="345">“0 is suspicious. The data says CMP, not completed.”</text><text class="pe" x="480" y="386">It learns this from the database, not from us.</text></g>
+<g class="p4"><text class="pt" x="480" y="300">The query changed, so go round again</text><text class="m" x="480" y="345">... WHERE status = 'CMP'</text><text class="pe" x="480" y="386">At most 2 rewrites. Then the loop always stops.</text></g>
+<g class="p5"><text class="pt" x="480" y="300">The database runs the new query</text><text class="m good" x="480" y="345">Result: 693</text><text class="pe" x="480" y="386"></text></g>
+<g class="p6"><text class="pt" x="480" y="300">The model reviews it again</text><text class="m" x="480" y="345">“This answers the question. Accept.”</text><text class="pe" x="480" y="386"></text></g>
+<g class="p7"><text class="pt" x="480" y="300">Done</text><text class="m good" x="480" y="345">Answer: 693 completed orders</text><text class="pe" x="480" y="386">The model corrected its own mistake. This is called reflection.</text></g>
+<text class="s" x="480" y="446">This is the goal, version C, on the practice shop data. The project measures how often it really works.</text>
+</svg>

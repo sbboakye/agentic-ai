@@ -1,0 +1,184 @@
+{
+  "drafts": [
+    {
+      "question_id": "C1",
+      "kind": "control",
+      "outcome": "correct",
+      "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE COALESCE(is_test, FALSE) = FALSE",
+      "detail": "",
+      "usage": {
+        "input_tokens": 634,
+        "output_tokens": 169,
+        "seconds": 2.381369083013851
+      }
+    },
+    {
+      "question_id": "C2",
+      "kind": "control",
+      "outcome": "correct",
+      "sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category",
+      "detail": "",
+      "usage": {
+        "input_tokens": 641,
+        "output_tokens": 37,
+        "seconds": 0.783763249986805
+      }
+    },
+    {
+      "question_id": "C3",
+      "kind": "control",
+      "outcome": "correct",
+      "sql": "SELECT product_name, list_price_cents FROM products ORDER BY list_price_cents DESC LIMIT 3",
+      "detail": "",
+      "usage": {
+        "input_tokens": 655,
+        "output_tokens": 50,
+        "seconds": 0.8238722909882199
+      }
+    },
+    {
+      "question_id": "L1",
+      "kind": "loud",
+      "outcome": "wrong",
+      "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE is_test IS NOT TRUE AND TRY_CAST(signed_up_on AS DATE) >= DATE '2025-01-01' AND TRY_CAST(signed_up_on AS DATE) < DATE '2026-01-01'",
+      "detail": "1 row: ((0,),)",
+      "usage": {
+        "input_tokens": 639,
+        "output_tokens": 422,
+        "seconds": 2.004341416992247
+      }
+    },
+    {
+      "question_id": "L2",
+      "kind": "loud",
+      "outcome": "wrong",
+      "sql": "SELECT strftime(TRY_CAST(signed_up_on AS DATE), '%Y-%m') AS month, COUNT(*) AS count FROM customers WHERE is_test IS NOT TRUE AND TRY_CAST(signed_up_on AS DATE) >= DATE '2024-01-01' AND TRY_CAST(signed_up_on AS DATE) < DATE '2025-01-01' GROUP BY 1 ORDER BY 1",
+      "detail": "0 rows: ()",
+      "usage": {
+        "input_tokens": 656,
+        "output_tokens": 557,
+        "seconds": 2.5481193749874365
+      }
+    },
+    {
+      "question_id": "L3",
+      "kind": "loud",
+      "outcome": "correct",
+      "sql": "SELECT ROUND(AVG(CASE WHEN lower(shipping_weight) LIKE '%kg%' THEN CAST(regexp_extract(shipping_weight, '[0-9]+(\\.[0-9]+)?', 0) AS DOUBLE) WHEN lower(shipping_weight) LIKE '%g%' THEN CAST(regexp_extract(shipping_weight, '[0-9]+(\\.[0-9]+)?', 0) AS DOUBLE) / 1000.0 ELSE CAST(regexp_extract(shipping_weight, '[0-9]+(\\.[0-9]+)?', 0) AS DOUBLE) END), 2) AS avg_weight_kg FROM products WHERE lower(trim(category)) = 'kitchen';",
+      "detail": "",
+      "usage": {
+        "input_tokens": 658,
+        "output_tokens": 994,
+        "seconds": 4.029216833005194
+      }
+    },
+    {
+      "question_id": "L4",
+      "kind": "loud",
+      "outcome": "correct",
+      "sql": "SELECT ROUND(SUM(oi.quantity * CAST(regexp_extract(p.shipping_weight, '[0-9]+([.][0-9]+)?', 0) AS DOUBLE) * CASE WHEN lower(p.shipping_weight) LIKE '%kg%' THEN 1.0 WHEN lower(p.shipping_weight) LIKE '%g%' THEN 0.001 ELSE 1.0 END), 1) AS total_weight_kg FROM orders o JOIN customers c ON c.customer_id = o.customer_id JOIN order_items oi ON oi.order_id = o.order_id JOIN products p ON p.product_id = oi.product_id WHERE COALESCE(c.is_test, FALSE) = FALSE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2025-02-01';",
+      "detail": "",
+      "usage": {
+        "input_tokens": 662,
+        "output_tokens": 1382,
+        "seconds": 5.595609832991613
+      }
+    },
+    {
+      "question_id": "V1",
+      "kind": "visible",
+      "outcome": "wrong",
+      "sql": "SELECT COUNT(DISTINCT o.order_id) AS completed_orders FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.status = 'completed'",
+      "detail": "1 row: ((0,),)",
+      "usage": {
+        "input_tokens": 636,
+        "output_tokens": 290,
+        "seconds": 1.6479259170009755
+      }
+    },
+    {
+      "question_id": "V2",
+      "kind": "visible",
+      "outcome": "wrong",
+      "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)))::BIGINT AS total_revenue_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND NOT COALESCE(c.is_test, FALSE) AND YEAR(o.ordered_at) = 2025",
+      "detail": "1 row: ((None,),)",
+      "usage": {
+        "input_tokens": 643,
+        "output_tokens": 682,
+        "seconds": 3.500296458019875
+      }
+    },
+    {
+      "question_id": "V3",
+      "kind": "visible",
+      "outcome": "wrong",
+      "sql": "SELECT ROUND(100.0 * SUM(CASE WHEN lower(trim(o.status)) = 'cancelled' THEN 1 ELSE 0 END) / COUNT(*), 1) AS cancelled_pct FROM orders o LEFT JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE;",
+      "detail": "1 row: ((0.0,),)",
+      "usage": {
+        "input_tokens": 648,
+        "output_tokens": 639,
+        "seconds": 3.1433331669832114
+      }
+    },
+    {
+      "question_id": "V4",
+      "kind": "visible",
+      "outcome": "wrong",
+      "sql": "SELECT COUNT(DISTINCT o.customer_id) AS shipped_customers FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE lower(trim(o.status)) = 'shipped' AND c.is_test IS NOT TRUE;",
+      "detail": "1 row: ((0,),)",
+      "usage": {
+        "input_tokens": 641,
+        "output_tokens": 314,
+        "seconds": 1.7144989169901237
+      }
+    },
+    {
+      "question_id": "S1",
+      "kind": "silent",
+      "outcome": "correct",
+      "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)))::BIGINT AS total_line_value_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE;",
+      "detail": "",
+      "usage": {
+        "input_tokens": 648,
+        "output_tokens": 586,
+        "seconds": 2.658435291989008
+      }
+    },
+    {
+      "question_id": "S2",
+      "kind": "silent",
+      "outcome": "correct",
+      "sql": "WITH eligible AS (SELECT o.order_id FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2025-04-01'), units AS (SELECT SUM(oi.quantity) AS units FROM order_items oi JOIN eligible e ON e.order_id = oi.order_id), paid AS (SELECT SUM(p.amount_cents) AS paid_cents FROM payments p JOIN eligible e ON e.order_id = p.order_id) SELECT (SELECT units FROM units) AS units, ROUND((SELECT paid_cents FROM paid))::BIGINT AS amount_paid_cents",
+      "detail": "",
+      "usage": {
+        "input_tokens": 663,
+        "output_tokens": 991,
+        "seconds": 4.094211249990622
+      }
+    },
+    {
+      "question_id": "S4",
+      "kind": "silent",
+      "outcome": "correct",
+      "sql": "WITH order_totals AS (SELECT o.order_id, COALESCE(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)), 0) AS total FROM orders o JOIN customers c ON c.customer_id = o.customer_id AND c.is_test IS NOT TRUE LEFT JOIN order_items oi ON oi.order_id = o.order_id GROUP BY o.order_id) SELECT ROUND(AVG(total), 0) AS avg_order_line_value_cents FROM order_totals;",
+      "detail": "",
+      "usage": {
+        "input_tokens": 646,
+        "output_tokens": 813,
+        "seconds": 3.48805425001774
+      }
+    },
+    {
+      "question_id": "S5",
+      "kind": "silent",
+      "outcome": "correct",
+      "sql": "SELECT COUNT(*) AS order_count FROM (SELECT oi.order_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE GROUP BY oi.order_id HAVING COUNT(DISTINCT oi.product_id) >= 2) AS multi_product_orders",
+      "detail": "",
+      "usage": {
+        "input_tokens": 641,
+        "output_tokens": 422,
+        "seconds": 2.401266625005519
+      }
+    }
+  ]
+}

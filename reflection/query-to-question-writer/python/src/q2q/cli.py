@@ -102,10 +102,17 @@ def run_reviewed(
     return ReviewedRun(draft, final, state.stop, state.attempts)
 
 
-def save(path: Path, run: DraftRun | ReviewedRun) -> None:
-    """Add one result to the file, as one line."""
-    with path.open("a") as file:
-        file.write(json.dumps(asdict(run)) + "\n")
+def save(path: Path, name: str, runs: Sequence[DraftRun | ReviewedRun]) -> None:
+    """Write every result so far as {name: [...]}, laid out for reading.
+
+    The new file replaces the old one in a single move, so a crash while writing
+    never damages the results that were already saved.
+    """
+    records = [asdict(run) for run in runs]
+    text = json.dumps({name: records}, indent=2, ensure_ascii=False)
+    unfinished = path.with_suffix(".tmp")
+    unfinished.write_text(text + "\n", encoding="utf-8")
+    unfinished.replace(path)
 
 
 def run_drafts(
@@ -115,10 +122,10 @@ def run_drafts(
     runs: list[DraftRun] = []
     for question in questions:
         run = run_draft(question, ask, observe)
-        save(path, run)
+        runs.append(run)
+        save(path, "drafts", runs)
         first_line = run.detail.partition("\n")[0]
         print(f"{run.question_id}  {run.outcome:<12}  {first_line}".rstrip())
-        runs.append(run)
     return tuple(runs)
 
 
@@ -134,12 +141,12 @@ def run_reviews(
     runs: list[ReviewedRun] = []
     for question in questions:
         run = run_reviewed(question, ask, ask_for_review, feedback, observe)
-        save(path, run)
+        runs.append(run)
+        save(path, "reviews", runs)
         print(
             f"{question.id}  {run.draft.outcome:<12} -> {run.final.outcome:<12}  "
             f"{run.stop}"
         )
-        runs.append(run)
     return tuple(runs)
 
 
@@ -163,7 +170,7 @@ def evaluate(arguments: Sequence[str] | None = None) -> None:
     client = anthropic.Anthropic()
     RESULTS.mkdir(exist_ok=True)
     name = "drafts" if version == "A" else "reviews"
-    path = RESULTS / f"{name}-{datetime.now():%Y-%m-%d-%H%M%S}.jsonl"
+    path = RESULTS / f"{name}-{datetime.now():%Y-%m-%d-%H%M%S}.json"
 
     def ask(question: str) -> tuple[str | ModelFailed, Usage]:
         return ask_draft(client, draft_prompt(), question)

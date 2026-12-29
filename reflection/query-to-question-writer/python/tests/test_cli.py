@@ -15,6 +15,7 @@ from q2q.cli import (
     run_draft,
     run_drafts,
     run_reviewed,
+    save,
 )
 from q2q.database import run_query
 from q2q.domain import ModelFailed, NotRun, Observation, Review, RunState, Usage
@@ -82,22 +83,49 @@ def test_practice_questions_leave_out_the_held_out_ones() -> None:
 def test_each_result_is_saved_before_the_next_call(
     tmp_path: Path, observe: Callable[[str], Observation]
 ) -> None:
-    path = tmp_path / "runs.jsonl"
+    path = tmp_path / "runs.json"
     saved_before_call: list[int] = []
 
     def ask(question: str) -> tuple[str, Usage]:
-        lines = path.read_text().splitlines() if path.exists() else []
-        saved_before_call.append(len(lines))
+        saved = json.loads(path.read_text())["drafts"] if path.exists() else []
+        saved_before_call.append(len(saved))
         return "SELECT 192", COST
 
     questions: tuple[Question, ...] = QUESTIONS[:3]
     runs = run_drafts(questions, ask, observe, path)
     assert saved_before_call == [0, 1, 2]
-    records = [json.loads(line) for line in path.read_text().splitlines()]
+    records = json.loads(path.read_text())["drafts"]
     assert [record["question_id"] for record in records] == ["C1", "C2", "C3"]
     assert records[0]["outcome"] == "correct"
     assert records[0]["usage"]["input_tokens"] == 100
     assert len(runs) == 3
+
+
+def test_a_crash_while_saving_keeps_the_earlier_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "runs.json"
+    run = DraftRun("C1", "control", "correct", "SELECT 1", "", COST)
+    save(path, "drafts", [run])
+
+    def half_written(self: Path, text: str, encoding: str) -> int:
+        with self.open("w", encoding=encoding) as file:
+            file.write(text[: len(text) // 2])
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "write_text", half_written)
+    with pytest.raises(OSError, match="disk full"):
+        save(path, "drafts", [run, run])
+
+    assert len(json.loads(path.read_text())["drafts"]) == 1
+
+
+def test_saved_results_are_laid_out_for_reading(tmp_path: Path) -> None:
+    path = tmp_path / "runs.json"
+    save(path, "drafts", [DraftRun("C1", "control", "wrong", "SELECT 1", "é", COST)])
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith('{\n  "drafts": [\n    {\n      "question_id": "C1",\n')
+    assert '"detail": "é"' in text
 
 
 WRONG = "SELECT count(*) FROM customers"
@@ -208,8 +236,9 @@ def test_evaluate_asks_each_practice_question_once(
     evaluate([])
 
     assert asked == [question.text for question in practice_questions(QUESTIONS)]
-    [saved] = tmp_path.glob("drafts-*.jsonl")
-    assert len(saved.read_text().splitlines()) == 15
+    [saved] = tmp_path.iterdir()  # and no unfinished file left behind
+    assert saved.match("drafts-*.json")
+    assert len(json.loads(saved.read_text())["drafts"]) == 15
     assert "Correct: 1 of 15 (7%)" in capsys.readouterr().out
 
 
@@ -234,8 +263,9 @@ def test_evaluate_b_reviews_every_draft_and_saves_the_critiques(
     # Each question: one rewrite, then the same query again, which stops the run.
     assert len(review_messages) == 30
     assert review_messages[0] == f"Question: {C1.text}\n\nQuery 1:\nSELECT 191"
-    [saved] = tmp_path.glob("reviews-*.jsonl")
-    records = [json.loads(line) for line in saved.read_text().splitlines()]
+    [saved] = tmp_path.iterdir()
+    assert saved.match("reviews-*.json")
+    records = json.loads(saved.read_text())["reviews"]
     assert len(records) == 15
     assert records[0]["attempts"][0]["critique"] == "Off by one"
     assert records[0]["stop"] == "repeated_query"

@@ -308,7 +308,7 @@ Write `describe.py`, then pass in the real runner. **Use the same review prompt 
 
 ### Step 7. Measure (Claude Code writes the report, you interpret it)
 
-Run each question 3 times per version, because the model's answers vary. Save every run to a file, one JSON (JavaScript Object Notation, a plain text data format) record per line, so you can redo the report without paying again.
+Run each question 3 times per version, because the model's answers vary. Save every run to a file, as an indented JSON (JavaScript Object Notation, a plain text data format) list that is easy to read, so you can redo the report without paying again.
 
 The report needs four tables:
 

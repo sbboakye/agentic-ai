@@ -2,13 +2,14 @@
 
 import json
 from collections.abc import Callable
+from typing import Any
 
 import anthropic
 import httpx2
 import pytest
 
-from q2q.domain import ModelFailed
-from q2q.model import MODEL, ask_draft
+from q2q.domain import ModelFailed, Review
+from q2q.model import MODEL, ask_draft, ask_review
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
 
@@ -112,3 +113,55 @@ def test_a_lost_connection_is_a_failure() -> None:
     result, _ = ask_draft(client_with(fail), "s", "q")
     assert isinstance(result, ModelFailed)
     assert "APIConnectionError" in result.reason
+
+
+# ask_review. It shares _ask with ask_draft, so these cover only what differs.
+
+
+REVIEW = '{"critique": "Wrong table", "verdict": "revise", "sql": "SELECT 2"}'
+
+
+@pytest.mark.parametrize("verdict", ["accept", "revise"])
+def test_returns_the_review_and_what_it_cost(verdict: str) -> None:
+    text = json.dumps({"critique": "Hm", "verdict": verdict, "sql": "SELECT 2"})
+    result, usage = ask_review(client_with(reply(text)), "s", "m")
+    assert isinstance(result, Review)
+    assert (result.critique, result.verdict, result.sql) == ("Hm", verdict, "SELECT 2")
+    assert (usage.input_tokens, usage.output_tokens) == (120, 30)
+
+
+def test_asks_for_the_critique_before_the_verdict_and_the_query() -> None:
+    sent: list[dict[str, Any]] = []
+
+    def record(request: httpx2.Request) -> httpx2.Response:
+        sent.append(json.loads(request.content))
+        return reply(REVIEW)(request)
+
+    ask_review(client_with(record), "review prompt", "question and queries")
+    [body] = sent
+    assert body["system"] == "review prompt"
+    assert body["messages"] == [{"role": "user", "content": "question and queries"}]
+    schema = body["output_config"]["format"]["schema"]
+    # The model writes the fields in this order, so it reasons before it decides.
+    assert list(schema["properties"]) == ["critique", "verdict", "sql"]
+    assert schema["required"] == ["critique", "verdict", "sql"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(REVIEW.replace("revise", "maybe"), id="unknown verdict"),
+        pytest.param('{"verdict": "accept", "sql": "SELECT 1"}', id="no critique"),
+    ],
+)
+def test_a_review_of_the_wrong_shape_is_a_failure(text: str) -> None:
+    result, usage = ask_review(client_with(reply(text)), "s", "m")
+    assert isinstance(result, ModelFailed)
+    assert "wrong shape" in result.reason
+    assert usage.output_tokens == 30
+
+
+def test_a_refused_review_is_a_failure_that_still_counts_its_tokens() -> None:
+    result, usage = ask_review(client_with(reply("", "refusal")), "s", "m")
+    assert result == ModelFailed("Stopped early: refusal")
+    assert (usage.input_tokens, usage.output_tokens) == (120, 30)

@@ -1,15 +1,24 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import anthropic
 import httpx2
 import pytest
 
 from eval.questions import QUESTIONS, Question
-from q2q.cli import evaluate, practice_questions, run_draft, run_drafts
+from q2q.cli import (
+    evaluate,
+    no_feedback,
+    practice_questions,
+    run_draft,
+    run_drafts,
+    run_reviewed,
+)
 from q2q.database import run_query
-from q2q.domain import ModelFailed, Observation, Usage
+from q2q.domain import ModelFailed, NotRun, Observation, Review, RunState, Usage
+from q2q.prompts import draft_prompt, review_prompt
 from q2q.report import DraftRun
 
 COST = Usage(input_tokens=100, output_tokens=10, seconds=1.0)
@@ -91,37 +100,156 @@ def test_each_result_is_saved_before_the_next_call(
     assert len(runs) == 3
 
 
-def test_evaluate_asks_each_practice_question_once(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    asked: list[str] = []
+WRONG = "SELECT count(*) FROM customers"
 
-    def answer(request: httpx2.Request) -> httpx2.Response:
-        asked.append(json.loads(request.content)["messages"][0]["content"])
+
+def test_version_b_reviews_without_feedback_and_grades_draft_and_final(
+    observe: Callable[[str], Observation],
+) -> None:
+    seen: list[RunState] = []
+    reviews = iter(
+        [
+            Review("Counts test customers", "revise", C1.reference_sql),
+            Review("Looks right", "accept", C1.reference_sql),
+        ]
+    )
+
+    def ask_for_review(state: RunState) -> tuple[Review, Usage]:
+        seen.append(state)
+        return next(reviews), COST
+
+    run = run_reviewed(
+        C1, lambda question: (WRONG, COST), ask_for_review, no_feedback, observe
+    )
+
+    assert (run.draft.outcome, run.final.outcome) == ("wrong", "correct")
+    assert run.stop == "accepted"
+    assert [attempt.critique for attempt in run.attempts] == [
+        "Counts test customers",
+        "Looks right",
+    ]
+    # One draft and two reviews.
+    assert run.draft.usage == COST
+    assert run.final.usage == Usage(input_tokens=300, output_tokens=30, seconds=3.0)
+    # The model never sees a result, even though the grader ran both queries.
+    for state in seen:
+        assert all(attempt.observation == NotRun() for attempt in state.attempts)
+
+
+def test_a_failed_review_keeps_the_draft(
+    observe: Callable[[str], Observation],
+) -> None:
+    run = run_reviewed(
+        C1,
+        lambda question: (C1.reference_sql, COST),
+        lambda state: (ModelFailed("refused"), COST),
+        no_feedback,
+        observe,
+    )
+    assert run.stop == "model_failed"
+    assert run.final.outcome == "correct"
+
+
+def test_a_failed_draft_is_not_reviewed() -> None:
+    def never(value: object) -> tuple[Review, Usage]:
+        raise AssertionError("must not run")
+
+    def never_run(sql: str) -> Observation:
+        raise AssertionError("must not run")
+
+    run = run_reviewed(
+        C1, lambda question: (ModelFailed("refused"), COST), never, never_run, never_run
+    )
+    assert (run.final.outcome, run.stop) == ("model_failed", "model_failed")
+    assert run.final.usage == COST
+
+
+type Answer = Callable[[dict[str, Any]], dict[str, str]]
+
+
+def fake_client(answer: Answer) -> anthropic.Anthropic:
+    """A real client on a fake network. `answer` turns a request into a reply."""
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        text = json.dumps(answer(json.loads(request.content)))
         body = {
             "id": "msg_1",
             "type": "message",
             "role": "assistant",
             "model": "fake",
-            "content": [{"type": "text", "text": '{"sql": "SELECT 192"}'}],
+            "content": [{"type": "text", "text": text}],
             "stop_reason": "end_turn",
             "stop_sequence": None,
             "usage": {"input_tokens": 100, "output_tokens": 10},
         }
         return httpx2.Response(200, json=body)
 
-    fake = anthropic.Anthropic(
+    return anthropic.Anthropic(
         api_key="fake",
         http_client=anthropic.DefaultHttpxClient(
-            transport=httpx2.MockTransport(answer)
+            transport=httpx2.MockTransport(respond)
         ),
     )
-    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: fake)
+
+
+def test_evaluate_asks_each_practice_question_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    asked: list[str] = []
+
+    def answer(request: dict[str, Any]) -> dict[str, str]:
+        asked.append(request["messages"][0]["content"])
+        return {"sql": "SELECT 192"}
+
+    client = fake_client(answer)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
     monkeypatch.setattr("q2q.cli.RESULTS", tmp_path)
 
-    evaluate()
+    evaluate([])
 
     assert asked == [question.text for question in practice_questions(QUESTIONS)]
     [saved] = tmp_path.glob("drafts-*.jsonl")
     assert len(saved.read_text().splitlines()) == 15
     assert "Correct: 1 of 15 (7%)" in capsys.readouterr().out
+
+
+def test_evaluate_b_reviews_every_draft_and_saves_the_critiques(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review_messages: list[str] = []
+
+    def answer(request: dict[str, Any]) -> dict[str, str]:
+        if request["system"] == draft_prompt():
+            return {"sql": "SELECT 191"}
+        assert request["system"] == review_prompt()
+        review_messages.append(request["messages"][0]["content"])
+        return {"critique": "Off by one", "verdict": "revise", "sql": "SELECT 192"}
+
+    client = fake_client(answer)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+    monkeypatch.setattr("q2q.cli.RESULTS", tmp_path)
+
+    evaluate(["B"])
+
+    # Each question: one rewrite, then the same query again, which stops the run.
+    assert len(review_messages) == 30
+    assert review_messages[0] == f"Question: {C1.text}\n\nQuery 1:\nSELECT 191"
+    [saved] = tmp_path.glob("reviews-*.jsonl")
+    records = [json.loads(line) for line in saved.read_text().splitlines()]
+    assert len(records) == 15
+    assert records[0]["attempts"][0]["critique"] == "Off by one"
+    assert records[0]["stop"] == "repeated_query"
+    printed = capsys.readouterr().out
+    assert "Fixed by review: 1 (C1)" in printed
+    assert "Stopped: repeated_query 15" in printed
+
+
+def test_evaluate_rejects_an_unknown_version_before_any_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never() -> anthropic.Anthropic:
+        raise AssertionError("must not create a client")
+
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never)
+    with pytest.raises(SystemExit):
+        evaluate(["Z"])

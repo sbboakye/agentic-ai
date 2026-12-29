@@ -3,6 +3,8 @@
 Never put a reference query, an expected answer, or a status or payment code here.
 """
 
+from q2q.domain import RunState
+
 # From appendix A of PLAN.md. Every version of the program gets the same notes.
 SCHEMA_NOTES = """\
 Database: DuckDB. Online shop. All orders are from 2025.
@@ -32,3 +34,39 @@ Write a DuckDB SQL query that answers the user's question about the database bel
 Write exactly one SELECT statement. It may start with WITH or CTE.
 
 {SCHEMA_NOTES}"""
+
+
+def review_prompt() -> str:
+    """The system prompt for a review. Versions B and C must use the same one."""
+    return f"""\
+Review a DuckDB SQL query that was written to answer the user's question about the
+database below. The user message has the question and every query tried so far.
+Review the last query.
+
+Reply in this order:
+1. critique: go through the checks below and say what you find. Be specific and brief.
+2. verdict: "accept" if the query is right, "revise" if it is wrong.
+3. sql: if you accept, the same query, unchanged. If you revise, a complete corrected
+   query that has not been tried yet. It must be exactly one SELECT statement, which
+   may start with WITH.
+
+Checks:
+- Does the query answer the exact question, with the right columns in the right order?
+- Could a join count the same row twice?
+- Does it handle nulls, the first and last day of a date range, and test customers
+  correctly?
+
+If the query is already right, accept it. Do not rewrite it for style, and do not
+invent problems.
+
+{SCHEMA_NOTES}"""
+
+
+def review_message(state: RunState) -> str:
+    """The user message for a review: the question, then every attempt in order."""
+    parts = [f"Question: {state.question}"]
+    for number, attempt in enumerate(state.attempts, start=1):
+        parts.append(f"Query {number}:\n{attempt.sql}")
+        if attempt.critique is not None:
+            parts.append(f"Critique of query {number}:\n{attempt.critique}")
+    return "\n\n".join(parts)

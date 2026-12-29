@@ -1,12 +1,13 @@
 """Effect: call Claude."""
 
 import time
+from typing import Literal
 
 import anthropic
 import pydantic
 from pydantic import BaseModel
 
-from q2q.domain import ModelFailed, Usage
+from q2q.domain import ModelFailed, Usage, RunState, Review
 
 MODEL = "claude-haiku-5-5"
 
@@ -15,12 +16,10 @@ class DraftReply(BaseModel):
     sql: str
 
 
-def ask_draft(
-    client: anthropic.Anthropic, system: str, question: str
-) -> tuple[str | ModelFailed, Usage]:
-    """Ask for a first query."""
-    reply, usage = _ask(client, system, question, DraftReply)
-    return (reply if isinstance(reply, ModelFailed) else reply.sql), usage
+class ReviewReply(BaseModel):
+    critique: str
+    verdict: Literal["accept", "revise"]
+    sql: str
 
 
 def _ask[Reply: BaseModel](
@@ -62,3 +61,20 @@ def _ask[Reply: BaseModel](
         return shape.model_validate_json(text), usage
     except pydantic.ValidationError as error:
         return ModelFailed(f"The reply had the wrong shape: {error}"), usage
+
+
+def ask_draft(
+    client: anthropic.Anthropic, system: str, question: str
+) -> tuple[str | ModelFailed, Usage]:
+    """Ask for a first query."""
+    reply, usage = _ask(client, system, question, DraftReply)
+    return (reply if isinstance(reply, ModelFailed) else reply.sql), usage
+
+def ask_review(
+    client: anthropic.Anthropic, system: str, message: str
+) -> tuple[Review | ModelFailed, Usage]:
+    """Ask for a review of the last query"""
+    reply, usage = _ask(client, system, message, ReviewReply)
+    if isinstance(reply, ModelFailed):
+        return reply, usage
+    return Review(critique=reply.critique, verdict=reply.verdict, sql=reply.sql), usage

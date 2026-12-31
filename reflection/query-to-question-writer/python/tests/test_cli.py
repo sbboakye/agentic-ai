@@ -11,6 +11,7 @@ import pytest
 
 from eval.questions import QUESTIONS, Question
 from q2q.cli import (
+    ask_question,
     evaluate,
     practice_questions,
     report,
@@ -422,3 +423,66 @@ def test_evaluate_rejects_an_unknown_version_before_any_call(
     monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never)
     with pytest.raises(SystemExit):
         evaluate(["Z"])
+
+
+def test_ask_prints_the_corrected_answer_and_every_step(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    [v1] = [question for question in QUESTIONS if question.id == "V1"]
+    client = fake_client(careful_model)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+
+    # The fake accepts with the text of another query. Accepting never changes ours.
+    code = ask_question([v1.text])
+
+    printed = capsys.readouterr().out
+    assert code == 0
+    answer, steps = printed.split("--- Attempt 1 ---")
+    assert answer.startswith("Answer\n") and "\n693\n" in answer
+    assert v1.reference_sql.strip() in answer
+    assert "Warning" not in answer
+    assert GUESS in steps
+    assert "Critique\nUse CMP" in steps
+    assert "--- Attempt 2 ---" in steps
+
+
+def test_ask_reports_a_failed_model_call(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = fake_client(lambda request: {"wrong": "shape"})
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+
+    assert ask_question(["How many customers are there?"]) == 1
+
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "The model call failed" in captured.err
+
+
+def test_ask_fails_when_the_last_query_has_an_error(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def answer(request: dict[str, Any]) -> dict[str, str]:
+        if request["system"] == draft_prompt():
+            return {"sql": "SELECT nope"}
+        return {"critique": "Fine", "verdict": "accept", "sql": "SELECT nope"}
+
+    client = fake_client(answer)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+
+    assert ask_question(["How many customers are there?"]) == 1
+
+    printed = capsys.readouterr().out
+    assert printed.startswith("No answer. The last query failed:\n")
+    assert "Warning: the model sent a query that it had already tried." in printed
+
+
+def test_ask_rejects_an_empty_question_before_any_call(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never() -> anthropic.Anthropic:
+        raise AssertionError("must not create a client")
+
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never)
+    with pytest.raises(SystemExit):
+        ask_question(["  "])

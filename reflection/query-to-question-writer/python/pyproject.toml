@@ -10,6 +10,7 @@ dependencies = [
 ]
 
 [project.scripts]
+ask = "q2q.cli:ask_question"
 evaluate = "q2q.cli:evaluate"
 report = "q2q.cli:report"
 

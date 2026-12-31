@@ -45,7 +45,9 @@ def describe_text_columns(text_columns: tuple[TextColumn, ...]) -> str:
 
 
 def describe(
-    observation: Observation, text_columns: tuple[TextColumn, ...] = ()
+    observation: Observation,
+    text_columns: tuple[TextColumn, ...] = (),
+    rows_shown: int = ROWS_SHOWN,
 ) -> str:
     """Describe a result. If it found nothing, also list the values in the data."""
     match observation:
@@ -55,9 +57,9 @@ def describe(
             return f"Error:\n{message}"
         case Rows(columns=columns, rows=rows):
             lines = [f"Columns: {' | '.join(columns)}", f"Rows returned: {len(rows)}"]
-            if len(rows) > ROWS_SHOWN:
-                lines.append(f"First {ROWS_SHOWN} rows:")
-            for row in rows[:ROWS_SHOWN]:
+            if len(rows) > rows_shown:
+                lines.append(f"First {rows_shown} rows:")
+            for row in rows[:rows_shown]:
                 lines.append(describe_row(row))
             if text_columns and found_nothing(rows):
                 lines.append("")

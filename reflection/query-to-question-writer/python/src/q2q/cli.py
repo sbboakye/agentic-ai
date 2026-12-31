@@ -35,7 +35,9 @@ from q2q.report import (
     Outcome,
     ReviewedRun,
     Score,
+    answer_report,
     full_report,
+    has_answer,
     summarise,
     summarise_reviews,
 )
@@ -211,6 +213,56 @@ def report(arguments: Sequence[str] | None = None) -> None:
     print(f"Saved: {write_report(path, scores)}")
 
 
+def make_tools(client: anthropic.Anthropic, database: Path) -> Tools:
+    """Build the functions that reach the model and the database."""
+    text_columns = read_text_columns(database)
+
+    def ask(question: str) -> tuple[str | ModelFailed, Usage]:
+        return ask_draft(client, draft_prompt(), question)
+
+    def ask_with_values(question: str) -> tuple[str | ModelFailed, Usage]:
+        return ask_draft(client, draft_prompt(text_columns), question)
+
+    def ask_for_review(state: RunState) -> tuple[Review | ModelFailed, Usage]:
+        message = review_message(state, text_columns)
+        return ask_review(client, review_prompt(), message)
+
+    def observe(sql: str) -> Observation:
+        return run_query(database, sql)
+
+    return Tools(ask, ask_with_values, ask_for_review, observe)
+
+
+def create_shop(folder: str) -> Path:
+    """Create the practice database in a folder."""
+    database = Path(folder) / "shop.duckdb"
+    create_database(database, (PROJECT / "sql" / "seed.sql").read_text())
+    return database
+
+
+def ask_question(arguments: Sequence[str] | None = None) -> int:
+    """Answer one question about the practice shop. This makes paid calls."""
+    parser = argparse.ArgumentParser(prog="ask", description=ask_question.__doc__)
+    parser.add_argument("question", help="the question, inside quotes")
+    question: str = parser.parse_args(arguments).question.strip()
+    if not question:
+        parser.error("the question is empty")
+
+    client = anthropic.Anthropic()
+    with TemporaryDirectory() as folder:
+        tools = make_tools(client, create_shop(folder))
+        draft, usage = tools.ask(question)
+        if isinstance(draft, ModelFailed):
+            print(f"No answer. The model call failed: {draft.reason}", file=sys.stderr)
+            return 1
+        # This is version C: the model reviews its query with the real result.
+        first = replace(start(question, draft, tools.observe), usage=usage)
+        step = make_step(tools.ask_for_review, tools.observe)
+        state = run_until_stopped(step, first, MAX_REWRITES)
+    print(answer_report(state))
+    return 0 if has_answer(state) else 1
+
+
 def evaluate(arguments: Sequence[str] | None = None) -> None:
     """Run the practice questions once, or `all` for step 7. This makes paid calls."""
     parser = argparse.ArgumentParser(description=evaluate.__doc__)
@@ -246,37 +298,26 @@ def evaluate(arguments: Sequence[str] | None = None) -> None:
     name = "held-out" if held_out else FILE_NAMES[version]
     path = RESULTS / f"{name}-{datetime.now():%Y-%m-%d-%H%M%S}.json"
 
-    def ask(question: str) -> tuple[str | ModelFailed, Usage]:
-        return ask_draft(client, draft_prompt(), question)
-
     print(f"Version {version}: asking {MODEL} {len(questions)} questions.")
     with TemporaryDirectory() as folder:
-        database = Path(folder) / "shop.duckdb"
-        create_database(database, (PROJECT / "sql" / "seed.sql").read_text())
-
-        text_columns = read_text_columns(database)
-
-        def observe(sql: str) -> Observation:
-            return run_query(database, sql)
-
-        def ask_for_review(state: RunState) -> tuple[Review | ModelFailed, Usage]:
-            message = review_message(state, text_columns)
-            return ask_review(client, review_prompt(), message)
-
-        def ask_with_values(question: str) -> tuple[str | ModelFailed, Usage]:
-            return ask_draft(client, draft_prompt(text_columns), question)
-
+        tools = make_tools(client, create_shop(folder))
         if version == "all":
-            tools = Tools(ask, ask_with_values, ask_for_review, observe)
             done = run_measurement(questions, tools, REPEATS, path)
             report_path = write_report(path, [each.score for each in done])
             summary = f"{report_path.read_text(encoding='utf-8')}\nReport: {report_path}"
         elif version == "A":
-            summary = summarise(run_drafts(questions, ask, observe, path))
+            summary = summarise(run_drafts(questions, tools.ask, tools.observe, path))
         else:
             # The only difference between B and C is what the reviewing model sees.
-            feedback = no_feedback if version == "B" else observe
+            feedback = no_feedback if version == "B" else tools.observe
             summary = summarise_reviews(
-                run_reviews(questions, ask, ask_for_review, feedback, observe, path)
+                run_reviews(
+                    questions,
+                    tools.ask,
+                    tools.ask_for_review,
+                    feedback,
+                    tools.observe,
+                    path,
+                )
             )
     print(f"\n{summary}\nSaved: {path}")

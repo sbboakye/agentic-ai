@@ -4,7 +4,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Literal
 
-from q2q.domain import Attempt, Stop, Usage
+from q2q.describe import describe
+from q2q.domain import Attempt, QueryError, Rows, RunState, Stop, Usage
 
 type Outcome = Literal["correct", "wrong", "query_error", "model_failed"]
 type Version = Literal["A", "B", "C", "D"]
@@ -298,3 +299,39 @@ def full_report(scores: Sequence[Score]) -> str:
         rewrites_table(scores),
     ]
     return "\n\n".join(parts) + "\n"
+
+
+# The `ask` command: one question, with every step the model took.
+
+STOP_WARNINGS: dict[Stop, str] = {
+    "round_limit": "the model used all its rewrites, and nobody reviewed the last query",
+    "repeated_query": "the model sent a query that it had already tried",
+    "model_failed": "the review call failed",
+}
+
+
+def has_answer(state: RunState) -> bool:
+    return isinstance(state.attempts[-1].observation, Rows)
+
+
+def answer_report(state: RunState) -> str:
+    """The answer, the final query, then each attempt with its critique."""
+    last = state.attempts[-1]
+    if isinstance(last.observation, QueryError):
+        parts = [f"No answer. The last query failed:\n{last.observation.message}"]
+    else:
+        # The user gets every row. The model sees only the first few.
+        rows = len(last.observation.rows) if isinstance(last.observation, Rows) else 0
+        parts = [f"Answer\n{describe(last.observation, rows_shown=rows)}"]
+    if state.stop in STOP_WARNINGS:
+        parts.append(f"Warning: {STOP_WARNINGS[state.stop]}.")
+    parts.append(f"Final query\n{last.sql}")
+
+    for number, attempt in enumerate(state.attempts, start=1):
+        parts.append(f"--- Attempt {number} ---\n{attempt.sql}")
+        parts.append(f"Result\n{describe(attempt.observation)}")
+        parts.append(f"Critique\n{attempt.critique or 'none'}")
+
+    cost = cost_in_dollars(state.usage)
+    parts.append(f"Used: ${cost:.4f}, {state.usage.seconds:.1f} seconds")
+    return "\n\n".join(parts)

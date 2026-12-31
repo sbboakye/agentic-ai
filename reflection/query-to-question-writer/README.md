@@ -40,17 +40,19 @@ These are the moving parts, in the order they run:
 
 ### How the parts are connected
 
-The loop in `reflect.py` never touches the model or the database itself. `evaluate` gives it functions that do. `make_step` stores two of them inside `step`:
+The loop in `reflect.py` never touches the model or the database itself. `make_tools` creates functions that do, and `evaluate` passes them on. `make_step` stores two of them inside `step`:
 
 ```mermaid
 flowchart LR
-    E[evaluate] -->|creates| K[ask]
-    E -->|creates| A[ask_for_review]
+    E[evaluate] -->|calls| T[make_tools]
+    T -->|creates| K[ask]
+    T -->|creates| A[ask_for_review]
+    T -->|creates| O[observe]
     E -->|chooses| F[feedback]
     K --> C[(Claude)]
     A --> C
     F -->|version B| N[no_feedback]
-    F -->|version C| O[observe]
+    F -->|version C| O
     O --> D[(DuckDB)]
     A --> M[make_step]
     F --> M
@@ -61,7 +63,7 @@ flowchart LR
     classDef reflect fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
     classDef model fill:#fce7f3,stroke:#be185d,color:#831843
     classDef database fill:#dcfce7,stroke:#15803d,color:#14532d
-    class E,K,A,F,N,O cli
+    class E,T,K,A,F,N,O cli
     class M,S,R reflect
     class C model
     class D database
@@ -131,6 +133,14 @@ Run the tests. They use a fake model, so they cost nothing:
 cd python
 uv run pytest
 ```
+
+Ask one question about the practice shop. This makes paid calls, for about a tenth of a cent:
+
+```bash
+uv run --env-file .env ask "How many completed orders are there?"
+```
+
+It prints the answer, the final query, and each attempt with its result and critique.
 
 Run one version on the practice questions. This makes paid calls:
 

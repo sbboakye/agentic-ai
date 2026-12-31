@@ -1,12 +1,13 @@
 import pytest
 
-from q2q.domain import Stop, Usage
+from q2q.domain import Attempt, Rows, RunState, Stop, Usage
 from q2q.report import (
     DraftRun,
     Outcome,
     ReviewedRun,
     Score,
     Version,
+    answer_report,
     changes_table,
     correct_table,
     cost_in_dollars,
@@ -185,3 +186,22 @@ def test_full_report_warns_about_failed_model_calls() -> None:
 
 def test_full_report_without_results() -> None:
     assert "no results" in full_report([])
+
+
+def test_answer_shows_every_row_but_each_step_shows_only_ten() -> None:
+    rows = Rows(("n",), tuple((number,) for number in range(12)))
+    state = RunState("Which?", (Attempt("SELECT n", rows, "Fine"),), stop="accepted")
+
+    answer, steps = answer_report(state).split("--- Attempt 1 ---")
+
+    assert "\n11\n" in answer
+    assert "First 10 rows:" not in answer
+    assert "First 10 rows:" in steps
+
+
+def test_answer_warns_when_nobody_reviewed_the_last_query() -> None:
+    attempt = Attempt("SELECT 1", Rows(("n",), ((1,),)))
+    text = answer_report(RunState("Which?", (attempt,), stop="round_limit"))
+
+    assert "nobody reviewed the last query" in text
+    assert "Critique\nnone" in text

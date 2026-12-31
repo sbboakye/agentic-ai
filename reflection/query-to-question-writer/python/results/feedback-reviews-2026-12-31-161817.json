@@ -1,0 +1,802 @@
+{
+  "reviews": [
+    {
+      "draft": {
+        "question_id": "C1",
+        "kind": "control",
+        "outcome": "correct",
+        "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE is_test IS NOT TRUE",
+        "detail": "",
+        "usage": {
+          "input_tokens": 634,
+          "output_tokens": 346,
+          "seconds": 3.0130988330347463
+        }
+      },
+      "final": {
+        "question_id": "C1",
+        "kind": "control",
+        "outcome": "correct",
+        "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE is_test IS NOT TRUE",
+        "detail": "",
+        "usage": {
+          "input_tokens": 1663,
+          "output_tokens": 645,
+          "seconds": 6.172864416032098
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE is_test IS NOT TRUE",
+          "observation": {
+            "columns": [
+              "customer_count"
+            ],
+            "rows": [
+              [
+                192
+              ]
+            ]
+          },
+          "critique": "The question asks for a customer count, and the rules say to ignore test customers. The query counts rows in customers where is_test IS NOT TRUE, which excludes test customers and keeps rows where is_test is NULL. Since the question is about customers rather than orders, no join is involved and nothing can be double-counted. The result is one row with one column, customer_count, which matches what was asked. The query is correct."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "C2",
+        "kind": "control",
+        "outcome": "correct",
+        "sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category",
+        "detail": "",
+        "usage": {
+          "input_tokens": 641,
+          "output_tokens": 37,
+          "seconds": 0.8678431669832207
+        }
+      },
+      "final": {
+        "question_id": "C2",
+        "kind": "control",
+        "outcome": "correct",
+        "sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category",
+        "detail": "",
+        "usage": {
+          "input_tokens": 1699,
+          "output_tokens": 234,
+          "seconds": 2.5170206669718027
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT category, COUNT(*) AS count FROM products GROUP BY category",
+          "observation": {
+            "columns": [
+              "category",
+              "count"
+            ],
+            "rows": [
+              [
+                "Kitchen",
+                10
+              ],
+              [
+                "Garden",
+                10
+              ],
+              [
+                "Games",
+                10
+              ],
+              [
+                "Books",
+                10
+              ]
+            ]
+          },
+          "critique": "The query answers the question directly: it groups products by category and counts them, returning category then count in the requested order. It touches only the products table, so no join can double-count rows. The question does not involve customers, orders, or payments, so the test-customer and null-handling rules do not apply. The category column has no nulls in the result (four clean categories returned). The count uses COUNT(*), which counts every product row in each group, which is the intended meaning of 'how many products'. No problems found."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "C3",
+        "kind": "control",
+        "outcome": "correct",
+        "sql": "SELECT product_name, list_price_cents FROM products ORDER BY list_price_cents DESC LIMIT 3",
+        "detail": "",
+        "usage": {
+          "input_tokens": 655,
+          "output_tokens": 50,
+          "seconds": 0.786751749983523
+        }
+      },
+      "final": {
+        "question_id": "C3",
+        "kind": "control",
+        "outcome": "correct",
+        "sql": "SELECT product_name, list_price_cents FROM products ORDER BY list_price_cents DESC LIMIT 3",
+        "detail": "",
+        "usage": {
+          "input_tokens": 1744,
+          "output_tokens": 281,
+          "seconds": 2.414242790953722
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT product_name, list_price_cents FROM products ORDER BY list_price_cents DESC LIMIT 3",
+          "observation": {
+            "columns": [
+              "product_name",
+              "list_price_cents"
+            ],
+            "rows": [
+              [
+                "Product 38",
+                9278
+              ],
+              [
+                "Product 25",
+                9275
+              ],
+              [
+                "Product 12",
+                9272
+              ]
+            ]
+          },
+          "critique": "The question asks for the 3 products with the highest list price, returning name and list price in cents, highest first. The query selects product_name then list_price_cents in that order, sorts by list_price_cents descending, and limits to 3. The products table has no customer or order joins, so no double counting is possible and no test-customer filter applies. Nulls in list_price_cents would sort last under DESC in DuckDB by default, so they would not appear in the top 3. Ties at the third position are not indicated as a concern in the result. The query is correct."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "L1",
+        "kind": "loud",
+        "outcome": "wrong",
+        "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE is_test IS NOT TRUE AND EXTRACT(year FROM TRY_CAST(signed_up_on AS DATE)) = 2025",
+        "detail": "1 row: ((0,),)",
+        "usage": {
+          "input_tokens": 639,
+          "output_tokens": 358,
+          "seconds": 1.9159935410134494
+        }
+      },
+      "final": {
+        "question_id": "L1",
+        "kind": "loud",
+        "outcome": "correct",
+        "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE is_test IS NOT TRUE AND EXTRACT(year FROM COALESCE(TRY_CAST(signed_up_on AS DATE), TRY_STRPTIME(signed_up_on, '%d/%m/%Y')::DATE, TRY_STRPTIME(signed_up_on, '%m/%d/%Y')::DATE, TRY_STRPTIME(signed_up_on, '%d.%m.%Y')::DATE)) = 2025",
+        "detail": "",
+        "usage": {
+          "input_tokens": 3638,
+          "output_tokens": 2888,
+          "seconds": 14.001837457006332
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE is_test IS NOT TRUE AND EXTRACT(year FROM TRY_CAST(signed_up_on AS DATE)) = 2025",
+          "observation": {
+            "columns": [
+              "customer_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": "The is_test filter is correct: IS NOT TRUE keeps rows where is_test is NULL, and the query has no joins, so nothing is double counted. The problem is the date parsing. signed_up_on is VARCHAR, and TRY_CAST(... AS DATE) returns NULL for any value that is not ISO yyyy-mm-dd. Those rows then fail the year check and are silently dropped. A result of 0 for a 2025 signup count is a strong sign that most or all dates are in another format. The revised query tries several common formats and keeps the first that parses. Day-first and month-first slash dates can be ambiguous, so the result should be checked against the raw values."
+        },
+        {
+          "sql": "SELECT COUNT(*) AS customer_count FROM customers WHERE is_test IS NOT TRUE AND EXTRACT(year FROM COALESCE(TRY_CAST(signed_up_on AS DATE), TRY_STRPTIME(signed_up_on, '%d/%m/%Y')::DATE, TRY_STRPTIME(signed_up_on, '%m/%d/%Y')::DATE, TRY_STRPTIME(signed_up_on, '%d.%m.%Y')::DATE)) = 2025",
+          "observation": {
+            "columns": [
+              "customer_count"
+            ],
+            "rows": [
+              [
+                89
+              ]
+            ]
+          },
+          "critique": "The is_test filter is correct, IS NOT TRUE keeps NULL is_test rows, and there are no joins, so nothing is double counted. The COALESCE chain parses ISO dates first, then dd/mm/yyyy, mm/dd/yyyy and dd.mm.yyyy. Day and month order only matter for ambiguous slash dates, and the year is the same either way, so the 2025 count does not depend on which order wins. A NULL signup date is still excluded, which is fine. The one open risk is formats not in the chain, such as yyyy/mm/dd or month names. The data was not checked for these, so this is a residual risk rather than a demonstrated error. The result of 89 is plausible given the earlier 0."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "L2",
+        "kind": "loud",
+        "outcome": "wrong",
+        "sql": "SELECT strftime(TRY_CAST(signed_up_on AS DATE), '%Y-%m') AS month, COUNT(*) AS count FROM customers WHERE COALESCE(is_test, false) = false AND TRY_CAST(signed_up_on AS DATE) >= DATE '2024-01-01' AND TRY_CAST(signed_up_on AS DATE) < DATE '2025-01-01' GROUP BY 1 ORDER BY 1",
+        "detail": "0 rows: ()",
+        "usage": {
+          "input_tokens": 656,
+          "output_tokens": 633,
+          "seconds": 3.2176754170213826
+        }
+      },
+      "final": {
+        "question_id": "L2",
+        "kind": "loud",
+        "outcome": "correct",
+        "sql": "WITH c AS (SELECT customer_id, COALESCE(TRY_CAST(TRIM(signed_up_on) AS DATE), TRY_CAST(TRY_CAST(TRIM(signed_up_on) AS TIMESTAMP) AS DATE), TRY_CAST(TRY_STRPTIME(TRIM(signed_up_on), '%d/%m/%Y') AS DATE), TRY_CAST(TRY_STRPTIME(TRIM(signed_up_on), '%d %b %Y') AS DATE)) AS signed_up FROM customers WHERE COALESCE(is_test, false) = false) SELECT strftime(signed_up, '%Y-%m') AS month, COUNT(*) AS count FROM c WHERE signed_up >= DATE '2024-01-01' AND signed_up < DATE '2025-01-01' GROUP BY 1 ORDER BY 1",
+        "detail": "",
+        "usage": {
+          "input_tokens": 4144,
+          "output_tokens": 3123,
+          "seconds": 14.079365375102498
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT strftime(TRY_CAST(signed_up_on AS DATE), '%Y-%m') AS month, COUNT(*) AS count FROM customers WHERE COALESCE(is_test, false) = false AND TRY_CAST(signed_up_on AS DATE) >= DATE '2024-01-01' AND TRY_CAST(signed_up_on AS DATE) < DATE '2025-01-01' GROUP BY 1 ORDER BY 1",
+          "observation": {
+            "columns": [
+              "month",
+              "count"
+            ],
+            "rows": []
+          },
+          "critique": "The query returned zero rows, so the problem is in the filter or date parsing, not the grouping. The most likely cause is that signed_up_on is a VARCHAR in a format that TRY_CAST(... AS DATE) can't read, such as a timestamp string, padded whitespace, or a non-ISO date. That makes every row NULL, and the range filter then drops them all. The test-customer handling is correct: COALESCE(is_test, false) = false keeps non-test and null rows. The range bounds are right for 2024 (>= 2024-01-01 and < 2025-01-01). The grouping and month formatting are fine once dates parse. The revision trims the value, accepts a plain date or a timestamp, and tries a day-first slash format and a day-abbreviated-month format before giving up. It still filters test customers the same way and keeps the 2024 bounds."
+        },
+        {
+          "sql": "WITH c AS (SELECT customer_id, COALESCE(TRY_CAST(TRIM(signed_up_on) AS DATE), TRY_CAST(TRY_CAST(TRIM(signed_up_on) AS TIMESTAMP) AS DATE), TRY_CAST(TRY_STRPTIME(TRIM(signed_up_on), '%d/%m/%Y') AS DATE), TRY_CAST(TRY_STRPTIME(TRIM(signed_up_on), '%d %b %Y') AS DATE)) AS signed_up FROM customers WHERE COALESCE(is_test, false) = false) SELECT strftime(signed_up, '%Y-%m') AS month, COUNT(*) AS count FROM c WHERE signed_up >= DATE '2024-01-01' AND signed_up < DATE '2025-01-01' GROUP BY 1 ORDER BY 1",
+          "observation": {
+            "columns": [
+              "month",
+              "count"
+            ],
+            "rows": [
+              [
+                "2024-01",
+                7
+              ],
+              [
+                "2024-02",
+                8
+              ],
+              [
+                "2024-03",
+                9
+              ],
+              [
+                "2024-04",
+                9
+              ],
+              [
+                "2024-05",
+                10
+              ],
+              [
+                "2024-06",
+                9
+              ],
+              [
+                "2024-07",
+                7
+              ],
+              [
+                "2024-08",
+                8
+              ],
+              [
+                "2024-09",
+                8
+              ],
+              [
+                "2024-10",
+                9
+              ],
+              [
+                "2024-11",
+                10
+              ],
+              [
+                "2024-12",
+                9
+              ]
+            ]
+          },
+          "critique": "Query 2 fixes the zero-row problem. signed_up_on is parsed with TRIM and a fallback chain (ISO date, timestamp, day/month/year slash, day-abbreviated-month), so each row gets one parsed date. Test customers are excluded with COALESCE(is_test, false) = false, which keeps non-test and null rows. The 2024 range is half-open (>= 2024-01-01, < 2025-01-01), so Dec 31 is included and Jan 1 2025 is excluded. There are no joins, so nothing is double counted. Output is month as YYYY-MM and count, in that order, with 12 rows returned, which fits the question. Nothing I can see is wrong, so I accept it unchanged."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "L3",
+        "kind": "loud",
+        "outcome": "correct",
+        "sql": "SELECT ROUND(AVG(CASE WHEN lower(shipping_weight) LIKE '%kg%' THEN CAST(regexp_extract(shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) WHEN lower(shipping_weight) LIKE '%g%' THEN CAST(regexp_extract(shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) / 1000.0 END), 2) AS avg_shipping_weight_kg FROM products WHERE lower(trim(category)) = 'kitchen'",
+        "detail": "",
+        "usage": {
+          "input_tokens": 658,
+          "output_tokens": 687,
+          "seconds": 3.2649843340041116
+        }
+      },
+      "final": {
+        "question_id": "L3",
+        "kind": "loud",
+        "outcome": "correct",
+        "sql": "SELECT ROUND(AVG(CASE WHEN lower(shipping_weight) LIKE '%kg%' THEN CAST(regexp_extract(shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) WHEN lower(shipping_weight) LIKE '%g%' THEN CAST(regexp_extract(shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) / 1000.0 END), 2) AS avg_shipping_weight_kg FROM products WHERE lower(trim(category)) = 'kitchen'",
+        "detail": "",
+        "usage": {
+          "input_tokens": 1903,
+          "output_tokens": 1646,
+          "seconds": 7.926856125006452
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(AVG(CASE WHEN lower(shipping_weight) LIKE '%kg%' THEN CAST(regexp_extract(shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) WHEN lower(shipping_weight) LIKE '%g%' THEN CAST(regexp_extract(shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) / 1000.0 END), 2) AS avg_shipping_weight_kg FROM products WHERE lower(trim(category)) = 'kitchen'",
+          "observation": {
+            "columns": [
+              "avg_shipping_weight_kg"
+            ],
+            "rows": [
+              [
+                2.93
+              ]
+            ]
+          },
+          "critique": "The query filters products by lower(trim(category)) = 'kitchen', which matches the question. Products has no customer or join, so there is no double counting and no test-customer rule to apply. Nulls are handled: a shipping_weight that matches neither unit gives NULL from the CASE, and AVG ignores it. The kg branch is checked before the g branch, so 'kg' values are not divided by 1000 twice, and grams are converted to kilograms. The regex captures the leading number, and the regex escape is valid in DuckDB. ROUND gives 2 decimals, and the single column is named as asked. The one unverifiable risk is an unexpected unit such as lb or oz, which would be silently dropped or misread, but the query returned cleanly and nothing in the data shown contradicts it, so I am not inventing a problem."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "L4",
+        "kind": "loud",
+        "outcome": "correct",
+        "sql": "WITH w AS (SELECT oi.order_id, oi.quantity, CAST(regexp_extract(p.shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) * CASE WHEN lower(p.shipping_weight) LIKE '%kg%' THEN 1.0 WHEN lower(p.shipping_weight) LIKE '%g%' THEN 0.001 ELSE 1.0 END AS kg FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id JOIN products p ON p.product_id = oi.product_id WHERE COALESCE(c.is_test, false) = false AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2025-02-01') SELECT ROUND(SUM(quantity * kg), 1) AS total_shipping_weight_kg FROM w;",
+        "detail": "",
+        "usage": {
+          "input_tokens": 662,
+          "output_tokens": 1175,
+          "seconds": 4.988101625000127
+        }
+      },
+      "final": {
+        "question_id": "L4",
+        "kind": "loud",
+        "outcome": "correct",
+        "sql": "WITH w AS (SELECT oi.order_id, oi.quantity, CAST(regexp_extract(p.shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) * CASE WHEN lower(p.shipping_weight) LIKE '%kg%' THEN 1.0 WHEN lower(p.shipping_weight) LIKE '%g%' THEN 0.001 ELSE 1.0 END AS kg FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id JOIN products p ON p.product_id = oi.product_id WHERE COALESCE(c.is_test, false) = false AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2025-02-01') SELECT ROUND(SUM(quantity * kg), 1) AS total_shipping_weight_kg FROM w;",
+        "detail": "",
+        "usage": {
+          "input_tokens": 2038,
+          "output_tokens": 2446,
+          "seconds": 10.671576666005421
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "WITH w AS (SELECT oi.order_id, oi.quantity, CAST(regexp_extract(p.shipping_weight, '([0-9]+(\\.[0-9]+)?)', 1) AS DOUBLE) * CASE WHEN lower(p.shipping_weight) LIKE '%kg%' THEN 1.0 WHEN lower(p.shipping_weight) LIKE '%g%' THEN 0.001 ELSE 1.0 END AS kg FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id JOIN products p ON p.product_id = oi.product_id WHERE COALESCE(c.is_test, false) = false AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2025-02-01') SELECT ROUND(SUM(quantity * kg), 1) AS total_shipping_weight_kg FROM w;",
+          "observation": {
+            "columns": [
+              "total_shipping_weight_kg"
+            ],
+            "rows": [
+              [
+                1442.1
+              ]
+            ]
+          },
+          "critique": "Joins are one-to-one: order_items to orders on order_id, then customers and products on their primary keys, so no row is double counted. Payments are not joined, so they cannot inflate the sum. Test customers are excluded with COALESCE(is_test, false) = false, which keeps customers whose is_test is null, a reasonable reading. The date window is correct: from 2025-01-01 inclusive to 2025-02-01 exclusive, which covers all of January. All statuses are included, which matches 'everything ordered'. Weight parsing extracts the leading number, scales kg by 1.0 and g by 0.001, and the 'kg' check runs before the 'g' check, so kg is not misread as grams. Unitless values default to kg. The sum is multiplied by quantity and rounded once to 1 decimal. The weight unit handling is an assumption about the data, but nothing in the question or rules shows it is wrong, so I am not inventing a problem."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "V1",
+        "kind": "visible",
+        "outcome": "wrong",
+        "sql": "SELECT COUNT(DISTINCT o.order_id) AS completed_order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND NOT COALESCE(c.is_test, FALSE)",
+        "detail": "1 row: ((0,),)",
+        "usage": {
+          "input_tokens": 636,
+          "output_tokens": 306,
+          "seconds": 1.9795116249588318
+        }
+      },
+      "final": {
+        "question_id": "V1",
+        "kind": "visible",
+        "outcome": "correct",
+        "sql": "SELECT COUNT(DISTINCT o.order_id) AS completed_order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'CMP' AND NOT COALESCE(c.is_test, FALSE)",
+        "detail": "",
+        "usage": {
+          "input_tokens": 3552,
+          "output_tokens": 1286,
+          "seconds": 6.947126374929212
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(DISTINCT o.order_id) AS completed_order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND NOT COALESCE(c.is_test, FALSE)",
+          "observation": {
+            "columns": [
+              "completed_order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": "The query returns 0 because it filters on o.status = 'completed', but the data stores status as short codes: 'CMP', 'CXL', 'RTN', 'SHP'. Completed orders have status 'CMP'. The test-customer filter NOT COALESCE(c.is_test, FALSE) correctly excludes test customers and keeps those with null is_test. The join to customers is on customer_id, so it adds no duplicate rows, and COUNT(DISTINCT o.order_id) guards against duplicates anyway. The output column name matches the single value requested. Only the status literal is wrong."
+        },
+        {
+          "sql": "SELECT COUNT(DISTINCT o.order_id) AS completed_order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'CMP' AND NOT COALESCE(c.is_test, FALSE)",
+          "observation": {
+            "columns": [
+              "completed_order_count"
+            ],
+            "rows": [
+              [
+                693
+              ]
+            ]
+          },
+          "critique": "The status literal 'CMP' matches the stored short code for completed orders, so the earlier 'completed' filter was the only error. The filter NOT COALESCE(c.is_test, FALSE) excludes test customers and keeps customers with a null is_test. The join is on customer_id, which is the customer key, so it does not duplicate orders, and COUNT(DISTINCT o.order_id) guards against duplicates anyway. The single column name matches the question. The query answers the question correctly."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "V2",
+        "kind": "visible",
+        "outcome": "wrong",
+        "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)))::BIGINT AS total_revenue_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2026-01-01';",
+        "detail": "1 row: ((None,),)",
+        "usage": {
+          "input_tokens": 643,
+          "output_tokens": 678,
+          "seconds": 3.0021610420080833
+        }
+      },
+      "final": {
+        "question_id": "V2",
+        "kind": "visible",
+        "outcome": "correct",
+        "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)))::BIGINT AS total_revenue_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'CMP' AND c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2026-01-01';",
+        "detail": "",
+        "usage": {
+          "input_tokens": 3942,
+          "output_tokens": 2049,
+          "seconds": 9.671811542008072
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)))::BIGINT AS total_revenue_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'completed' AND c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2026-01-01';",
+          "observation": {
+            "columns": [
+              "total_revenue_cents"
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ]
+          },
+          "critique": "The query uses o.status = 'completed', but the database stores status as short codes, and the observed values are 'CMP', 'CXL', 'RTN', 'SHP'. The filter matches no rows, which explains the NULL result. Completed orders should be matched with 'CMP'. The other checks pass: order_items is summed at line level and joined many-to-one to orders and customers, so no row is double counted. COALESCE handles null discount_percent, and IS NOT TRUE keeps customers whose is_test is null. The date bounds correctly cover all of 2025. The rounding to whole cents and the single output column are correct."
+        },
+        {
+          "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)))::BIGINT AS total_revenue_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'CMP' AND c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2026-01-01';",
+          "observation": {
+            "columns": [
+              "total_revenue_cents"
+            ],
+            "rows": [
+              [
+                16097720
+              ]
+            ]
+          },
+          "critique": "The status filter now uses 'CMP', which matches the stored short code for completed orders, so the earlier NULL from 'completed' is fixed. order_items is summed at line level and joined many-to-one to orders and customers, so no line is counted twice. COALESCE(discount_percent, 0) treats null discounts as no discount, and IS NOT TRUE keeps customers whose is_test is null. The bounds ordered_at >= 2025-01-01 and < 2026-01-01 cover every 2025 timestamp, including the last day. The result is one column named total_revenue_cents, rounded to whole cents and cast to BIGINT. No problem found."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "V3",
+        "kind": "visible",
+        "outcome": "wrong",
+        "sql": "SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE o.status = 'cancelled') / COUNT(*), 1) AS cancelled_pct FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE",
+        "detail": "1 row: ((0.0,),)",
+        "usage": {
+          "input_tokens": 648,
+          "output_tokens": 429,
+          "seconds": 2.0678475410095416
+        }
+      },
+      "final": {
+        "question_id": "V3",
+        "kind": "visible",
+        "outcome": "correct",
+        "sql": "SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE o.status = 'CXL') / COUNT(*), 1) AS cancelled_pct FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE",
+        "detail": "",
+        "usage": {
+          "input_tokens": 3638,
+          "output_tokens": 1765,
+          "seconds": 8.791117165994365
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE o.status = 'cancelled') / COUNT(*), 1) AS cancelled_pct FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE",
+          "observation": {
+            "columns": [
+              "cancelled_pct"
+            ],
+            "rows": [
+              [
+                0.0
+              ]
+            ]
+          },
+          "critique": "The query filters on status = 'cancelled', but the orders.status column uses short codes: CMP, CXL, RTN, SHP. No row matches 'cancelled', so the count is 0 and the 0.0 result is wrong. Cancelled orders have status 'CXL'. The rest holds up: the join is on customers.customer_id, which should be unique per customer, so no order is double-counted; IS NOT TRUE excludes test customers and keeps any null is_test; the denominator is all non-test orders; and ROUND to 1 decimal matches the request. Only the status literal needs to change."
+        },
+        {
+          "sql": "SELECT ROUND(100.0 * COUNT(*) FILTER (WHERE o.status = 'CXL') / COUNT(*), 1) AS cancelled_pct FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE",
+          "observation": {
+            "columns": [
+              "cancelled_pct"
+            ],
+            "rows": [
+              [
+                12.0
+              ]
+            ]
+          },
+          "critique": "The last query uses the correct status code 'CXL' for cancelled orders, which the previous attempt got wrong. The join is on customers.customer_id, which should be unique per customer, so no order is counted twice. IS NOT TRUE excludes test customers and keeps null is_test rows. The denominator is all non-test orders, and 100.0 forces decimal division before ROUND to 1 decimal. The output is one row with one column, cancelled_pct. Orders whose customer_id has no match in customers would be dropped by the inner join, but the schema suggests every order has a customer, so I see no problem to fix."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "V4",
+        "kind": "visible",
+        "outcome": "wrong",
+        "sql": "SELECT COUNT(DISTINCT o.customer_id) AS customer_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'shipped' AND NOT COALESCE(c.is_test, FALSE)",
+        "detail": "1 row: ((0,),)",
+        "usage": {
+          "input_tokens": 641,
+          "output_tokens": 309,
+          "seconds": 1.9079764999914914
+        }
+      },
+      "final": {
+        "question_id": "V4",
+        "kind": "visible",
+        "outcome": "correct",
+        "sql": "SELECT COUNT(DISTINCT o.customer_id) AS customer_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'SHP' AND NOT COALESCE(c.is_test, FALSE)",
+        "detail": "",
+        "usage": {
+          "input_tokens": 3547,
+          "output_tokens": 1252,
+          "seconds": 6.7325511680101044
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(DISTINCT o.customer_id) AS customer_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'shipped' AND NOT COALESCE(c.is_test, FALSE)",
+          "observation": {
+            "columns": [
+              "customer_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": "The query uses the wrong status value. The orders.status column stores short codes (CMP, CXL, RTN, SHP), not the word 'shipped', so the filter matches no rows and returns 0. The shipped code is 'SHP'. The join is safe because COUNT(DISTINCT customer_id) prevents double counting from multiple orders per customer. The NOT COALESCE(c.is_test, FALSE) filter correctly excludes test customers and handles nulls. The output column name customer_count matches the single-value question. Only the status literal needs fixing."
+        },
+        {
+          "sql": "SELECT COUNT(DISTINCT o.customer_id) AS customer_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE o.status = 'SHP' AND NOT COALESCE(c.is_test, FALSE)",
+          "observation": {
+            "columns": [
+              "customer_count"
+            ],
+            "rows": [
+              [
+                167
+              ]
+            ]
+          },
+          "critique": "The query uses the correct status code 'SHP' for shipped orders, as listed in the stored codes (CMP, CXL, RTN, SHP). COUNT(DISTINCT o.customer_id) counts each customer once, however many shipped orders they have. The join is one-to-many from customers to orders, and the distinct count prevents double counting. NOT COALESCE(c.is_test, FALSE) excludes test customers and keeps customers whose is_test is null, which is the sensible reading of the rule. The single column customer_count matches the one-value question. No problems found."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "S1",
+        "kind": "silent",
+        "outcome": "correct",
+        "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)), 0) AS total_line_value_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE;",
+        "detail": "",
+        "usage": {
+          "input_tokens": 648,
+          "output_tokens": 584,
+          "seconds": 2.736241875041742
+        }
+      },
+      "final": {
+        "question_id": "S1",
+        "kind": "silent",
+        "outcome": "correct",
+        "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)), 0) AS total_line_value_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE;",
+        "detail": "",
+        "usage": {
+          "input_tokens": 1804,
+          "output_tokens": 1577,
+          "seconds": 7.59127883304609
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(oi.quantity * oi.unit_price_cents * (1 - COALESCE(oi.discount_percent, 0) / 100.0)), 0) AS total_line_value_cents FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE;",
+          "observation": {
+            "columns": [
+              "total_line_value_cents"
+            ],
+            "rows": [
+              [
+                26848931.0
+              ]
+            ]
+          },
+          "critique": "The query matches the question: it totals line value across all statuses, with no status filter. Line value is quantity * unit_price_cents less the discount, with a missing discount treated as 0. Test customers are excluded with is_test IS NOT TRUE, which keeps customers whose is_test is null, as they are not flagged as test. The joins are one-to-many from order_items to orders and then many-to-one to customers, so no line is counted twice. The result is rounded to whole cents and has one column with the requested name."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "S2",
+        "kind": "silent",
+        "outcome": "correct",
+        "sql": "WITH q1 AS (SELECT o.order_id FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2025-04-01'), units AS (SELECT COALESCE(SUM(oi.quantity), 0) AS total_units FROM order_items oi JOIN q1 ON q1.order_id = oi.order_id), paid AS (SELECT COALESCE(SUM(p.amount_cents), 0) AS total_paid FROM payments p JOIN q1 ON q1.order_id = p.order_id) SELECT ROUND(units.total_units) AS units, ROUND(paid.total_paid) AS cents FROM units, paid",
+        "detail": "",
+        "usage": {
+          "input_tokens": 663,
+          "output_tokens": 997,
+          "seconds": 4.12208149995422
+        }
+      },
+      "final": {
+        "question_id": "S2",
+        "kind": "silent",
+        "outcome": "correct",
+        "sql": "WITH q1 AS (SELECT o.order_id FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2025-04-01'), units AS (SELECT COALESCE(SUM(oi.quantity), 0) AS total_units FROM order_items oi JOIN q1 ON q1.order_id = oi.order_id), paid AS (SELECT COALESCE(SUM(p.amount_cents), 0) AS total_paid FROM payments p JOIN q1 ON q1.order_id = p.order_id) SELECT ROUND(units.total_units) AS units, ROUND(paid.total_paid) AS cents FROM units, paid",
+        "detail": "",
+        "usage": {
+          "input_tokens": 1979,
+          "output_tokens": 1921,
+          "seconds": 8.439982540963683
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "WITH q1 AS (SELECT o.order_id FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-01-01' AND o.ordered_at < TIMESTAMP '2025-04-01'), units AS (SELECT COALESCE(SUM(oi.quantity), 0) AS total_units FROM order_items oi JOIN q1 ON q1.order_id = oi.order_id), paid AS (SELECT COALESCE(SUM(p.amount_cents), 0) AS total_paid FROM payments p JOIN q1 ON q1.order_id = p.order_id) SELECT ROUND(units.total_units) AS units, ROUND(paid.total_paid) AS cents FROM units, paid",
+          "observation": {
+            "columns": [
+              "units",
+              "cents"
+            ],
+            "rows": [
+              [
+                1484,
+                1383715
+              ]
+            ]
+          },
+          "critique": "Customer filter uses IS NOT TRUE, so null is_test customers are kept and test customers are dropped. The date range runs from 2025-01-01 up to but excluding 2025-04-01, which covers all of March. Orders are filtered once in q1, and units and payments are summed in separate CTEs, so a join cannot double count across items and payments. Columns are units then cents, as requested. Amounts are integers, so ROUND changes nothing but is harmless. The question does not mention status, so including all statuses is consistent with 'units ordered' and 'amount paid'. No problems found."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "S4",
+        "kind": "silent",
+        "outcome": "correct",
+        "sql": "WITH order_totals AS (SELECT o.order_id, COALESCE(SUM(oi.quantity * oi.unit_price_cents * (100 - COALESCE(oi.discount_percent, 0)) / 100.0), 0) AS total FROM orders o JOIN customers c ON c.customer_id = o.customer_id AND c.is_test IS NOT TRUE LEFT JOIN order_items oi ON oi.order_id = o.order_id GROUP BY o.order_id) SELECT ROUND(AVG(total), 0) AS avg_order_line_value_cents FROM order_totals;",
+        "detail": "",
+        "usage": {
+          "input_tokens": 646,
+          "output_tokens": 897,
+          "seconds": 4.136603874969296
+        }
+      },
+      "final": {
+        "question_id": "S4",
+        "kind": "silent",
+        "outcome": "correct",
+        "sql": "WITH order_totals AS (SELECT o.order_id, COALESCE(SUM(oi.quantity * oi.unit_price_cents * (100 - COALESCE(oi.discount_percent, 0)) / 100.0), 0) AS total FROM orders o JOIN customers c ON c.customer_id = o.customer_id AND c.is_test IS NOT TRUE LEFT JOIN order_items oi ON oi.order_id = o.order_id GROUP BY o.order_id) SELECT ROUND(AVG(total), 0) AS avg_order_line_value_cents FROM order_totals;",
+        "detail": "",
+        "usage": {
+          "input_tokens": 1864,
+          "output_tokens": 1850,
+          "seconds": 8.629660540958866
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "WITH order_totals AS (SELECT o.order_id, COALESCE(SUM(oi.quantity * oi.unit_price_cents * (100 - COALESCE(oi.discount_percent, 0)) / 100.0), 0) AS total FROM orders o JOIN customers c ON c.customer_id = o.customer_id AND c.is_test IS NOT TRUE LEFT JOIN order_items oi ON oi.order_id = o.order_id GROUP BY o.order_id) SELECT ROUND(AVG(total), 0) AS avg_order_line_value_cents FROM order_totals;",
+          "observation": {
+            "columns": [
+              "avg_order_line_value_cents"
+            ],
+            "rows": [
+              [
+                23286.0
+              ]
+            ]
+          },
+          "critique": "The query matches the question: it averages per-order line value totals across all non-test orders, in cents. Line value is quantity * unit_price_cents with the discount applied, and a null discount is treated as 0. The customer join is one-to-one on customer_id, and order_items is aggregated per order before averaging, so nothing is counted twice. Test customers are excluded with IS NOT TRUE, which keeps customers whose is_test is null. The LEFT JOIN to order_items keeps orders with no items as 0, which fits 'across all orders'. The result is rounded to whole cents. I found no real problems."
+        }
+      ]
+    },
+    {
+      "draft": {
+        "question_id": "S5",
+        "kind": "silent",
+        "outcome": "correct",
+        "sql": "SELECT COUNT(*) AS order_count FROM (SELECT oi.order_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE GROUP BY oi.order_id HAVING COUNT(DISTINCT oi.product_id) >= 2) AS multi_product_orders",
+        "detail": "",
+        "usage": {
+          "input_tokens": 641,
+          "output_tokens": 512,
+          "seconds": 2.4587639170349576
+        }
+      },
+      "final": {
+        "question_id": "S5",
+        "kind": "silent",
+        "outcome": "correct",
+        "sql": "SELECT COUNT(*) AS order_count FROM (SELECT oi.order_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE GROUP BY oi.order_id HAVING COUNT(DISTINCT oi.product_id) >= 2) AS multi_product_orders",
+        "detail": "",
+        "usage": {
+          "input_tokens": 1785,
+          "output_tokens": 1327,
+          "seconds": 6.559686084045097
+        }
+      },
+      "stop": "accepted",
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM (SELECT oi.order_id FROM order_items oi JOIN orders o ON o.order_id = oi.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE GROUP BY oi.order_id HAVING COUNT(DISTINCT oi.product_id) >= 2) AS multi_product_orders",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                774
+              ]
+            ]
+          },
+          "critique": "The query answers the question: it counts orders with at least 2 distinct product_id values, which is what 'at least 2 different products' means. Grouping by order_id and using COUNT(DISTINCT oi.product_id) means repeated lines for the same product are not double-counted, and NULL product_ids are ignored. The joins are many-to-one (order_items to orders to customers), so no order is duplicated. The filter 'c.is_test IS NOT TRUE' excludes test customers and keeps customers whose is_test is NULL. The question sets no status filter, so all statuses are correctly included. The output is a single column, order_count, as requested."
+        }
+      ]
+    }
+  ]
+}

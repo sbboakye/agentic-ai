@@ -73,5 +73,5 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 <g class="p5"><text class="pt" x="480" y="300">The database runs the new query</text><text class="m good" x="480" y="345">Result: 693</text><text class="pe" x="480" y="386"></text></g>
 <g class="p6"><text class="pt" x="480" y="300">The model reviews it again</text><text class="m" x="480" y="345">“This answers the question. Accept.”</text><text class="pe" x="480" y="386"></text></g>
 <g class="p7"><text class="pt" x="480" y="300">Done</text><text class="m good" x="480" y="345">Answer: 693 completed orders</text><text class="pe" x="480" y="386">The model corrected its own mistake. This is called reflection.</text></g>
-<text class="s" x="480" y="446">This is the goal, version C, on the practice shop data. The project measures how often it really works.</text>
+<text class="s" x="480" y="446">This is version C on the practice shop data. The project measures how often it works.</text>
 </svg>

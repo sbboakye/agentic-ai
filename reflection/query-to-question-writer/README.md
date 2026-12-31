@@ -14,9 +14,59 @@ To find out, the same questions go through three versions of the program:
 |---|---|---|
 | A. No reflection | nothing, the first query is final | built |
 | B. Model alone | the question, notes about the tables, and its own query | built |
-| C. Real feedback | the same, plus the real result or error from the database | in progress |
+| C. Real feedback | the same, plus the real result or error from the database | built |
 
-The animation shows the goal of version C.
+The animation shows version C.
+
+## Inside the program, function by function
+
+This second animation follows one question through the real functions. Each colour is one file. The panel at the bottom shows how the data grows.
+
+![Animation: ask gets a first query from the model. start runs it and builds the first state. Then step repeats: review_message turns the state into text, ask_for_review sends it to the model, and decide stops or runs the new query. At the end, grade_query compares the last result with the expected answer.](docs/internals.svg)
+
+These are the moving parts, in the order they run:
+
+| Function | File | What it does |
+|---|---|---|
+| `ask` | `cli.py` | sends the question to the model and gets the first query |
+| `start` | `reflect.py` | runs the first query and builds the first `RunState` |
+| `run_until_stopped` | `reflect.py` | repeats `step`, at most 2 times |
+| `step` | `reflect.py` | gets one review, then calls `decide` |
+| `review_message` | `prompts.py` | turns the state into text for the model |
+| `describe` | `describe.py` | turns one query result into words |
+| `decide` | `reflect.py` | stops the loop, or runs the new query |
+| `grade_query` | `cli.py` | compares the last result with the expected answer |
+
+### How the parts are connected
+
+The loop in `reflect.py` never touches the model or the database itself. `evaluate` gives it functions that do. `make_step` stores two of them inside `step`:
+
+```mermaid
+flowchart LR
+    E[evaluate] -->|creates| K[ask]
+    E -->|creates| A[ask_for_review]
+    E -->|chooses| F[feedback]
+    K --> C[(Claude)]
+    A --> C
+    F -->|version B| N[no_feedback]
+    F -->|version C| O[observe]
+    O --> D[(DuckDB)]
+    A --> M[make_step]
+    F --> M
+    M -->|returns| S[step]
+    S --> R[run_until_stopped]
+
+    classDef cli fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef reflect fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    classDef model fill:#fce7f3,stroke:#be185d,color:#831843
+    classDef database fill:#dcfce7,stroke:#15803d,color:#14532d
+    class E,K,A,F,N,O cli
+    class M,S,R reflect
+    class C model
+    class D database
+```
+
+`feedback` is the only difference between versions B and C. `no_feedback` never runs the query, so the reviewing model sees no result. The tests pass in fake functions, so they never call the real model.
 
 ## How the loop decides when to stop
 
@@ -48,8 +98,13 @@ These are single runs on the 15 practice questions, with the model `claude-haiku
 |---|---|---|---|---|
 | A. No reflection | 9 of 15 | n/a | n/a | $0.0051 |
 | B. Model alone | 9 of 15 | 0 | 0 | $0.0133 |
+| C. Real feedback | 15 of 15 | 6 | 0 | $0.0160 |
 
 In version B, the model accepted all six of its wrong queries. Four of them guessed a status word such as `'completed'`, and without seeing any result the model could not notice.
+
+In version C, the model corrected all six. When a query finds nothing, the feedback also lists the real codes in the data, such as `CMP`. That list may explain much of the gain on those four questions. The other two were date problems, and the model solved them without the list.
+
+One run is not proof, because the model's answers vary. The next step repeats every question three times.
 
 ## Run it
 
@@ -69,7 +124,7 @@ uv run pytest
 Run one version on the practice questions. This makes paid calls:
 
 ```bash
-uv run --env-file .env evaluate B
+uv run --env-file .env evaluate C
 ```
 
 It prints one line per question, then a summary, and saves every query and critique in `python/results/`.

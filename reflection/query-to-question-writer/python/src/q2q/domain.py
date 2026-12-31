@@ -26,6 +26,15 @@ class NotRun:
     """Version B: the model gets no feedback from the database."""
 
 
+@dataclass(frozen=True, slots=True)
+class TextColumn:
+    """A text column of a table, with every different value it holds."""
+
+    table: str
+    column: str
+    values: tuple[str, ...]
+
+
 type Observation = Rows | QueryError | NotRun
 
 

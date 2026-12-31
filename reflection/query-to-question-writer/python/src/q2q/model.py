@@ -7,7 +7,7 @@ import anthropic
 import pydantic
 from pydantic import BaseModel
 
-from q2q.domain import ModelFailed, Usage, RunState, Review
+from q2q.domain import ModelFailed, Usage, Review
 
 MODEL = "claude-haiku-5-5"
 

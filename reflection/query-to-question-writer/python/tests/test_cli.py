@@ -1,5 +1,7 @@
 import json
 from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -18,9 +20,18 @@ from q2q.cli import (
     save,
 )
 from q2q.database import run_query
-from q2q.domain import ModelFailed, NotRun, Observation, Review, RunState, Usage
+from q2q.domain import (
+    Attempt,
+    ModelFailed,
+    NotRun,
+    Observation,
+    Review,
+    Rows,
+    RunState,
+    Usage,
+)
 from q2q.prompts import draft_prompt, review_prompt
-from q2q.report import DraftRun
+from q2q.report import DraftRun, ReviewedRun
 
 COST = Usage(input_tokens=100, output_tokens=10, seconds=1.0)
 C1 = QUESTIONS[0]
@@ -126,6 +137,20 @@ def test_saved_results_are_laid_out_for_reading(tmp_path: Path) -> None:
     text = path.read_text(encoding="utf-8")
     assert text.startswith('{\n  "drafts": [\n    {\n      "question_id": "C1",\n')
     assert '"detail": "é"' in text
+
+
+def test_results_with_dates_and_decimals_can_be_saved(tmp_path: Path) -> None:
+    path = tmp_path / "runs.json"
+    draft = DraftRun("C1", "control", "correct", "SELECT 1", "", COST)
+    rows = Rows(("day", "amount"), ((date(2025, 1, 31), Decimal("12.50")),))
+    save(
+        path,
+        "reviews",
+        [ReviewedRun(draft, draft, "accepted", (Attempt("SELECT 1", rows),))],
+    )
+
+    [record] = json.loads(path.read_text())["reviews"]
+    assert record["attempts"][0]["observation"]["rows"] == [["2025-01-31", "12.50"]]
 
 
 WRONG = "SELECT count(*) FROM customers"
@@ -272,6 +297,43 @@ def test_evaluate_b_reviews_every_draft_and_saves_the_critiques(
     printed = capsys.readouterr().out
     assert "Fixed by review: 1 (C1)" in printed
     assert "Stopped: repeated_query 15" in printed
+
+
+def test_evaluate_c_shows_the_result_and_finds_the_real_status_code(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    [v1] = [question for question in QUESTIONS if question.id == "V1"]
+    guess = "SELECT count(*) AS orders FROM orders WHERE status = 'completed'"
+    review_messages: list[str] = []
+
+    def answer(request: dict[str, Any]) -> dict[str, str]:
+        if request["system"] == draft_prompt():
+            return {"sql": guess}
+        assert request["system"] == review_prompt()  # the same prompt as version B
+        message = request["messages"][0]["content"]
+        review_messages.append(message)
+        if "Query 2:" in message:
+            return {"critique": "Fine", "verdict": "accept", "sql": v1.reference_sql}
+        return {"critique": "Use CMP", "verdict": "revise", "sql": v1.reference_sql}
+
+    client = fake_client(answer)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+    monkeypatch.setattr("q2q.cli.RESULTS", tmp_path)
+
+    evaluate(["C"])
+
+    assert review_messages[0].startswith(
+        f"Question: {C1.text}\n\nQuery 1:\n{guess}\n\n"
+        "Result of query 1:\nColumns: orders\nRows returned: 1\n0\n"
+    )
+    assert "orders.status: 'CMP', 'CXL', 'RTN', 'SHP'" in review_messages[0]
+    [saved] = tmp_path.iterdir()
+    assert saved.match("feedback-reviews-*.json")
+    records = json.loads(saved.read_text())["reviews"]
+    assert records[0]["attempts"][0]["observation"]["rows"] == [[0]]
+    printed = capsys.readouterr().out
+    assert "Fixed by review: 1 (V1)" in printed
+    assert "Stopped: accepted 15" in printed
 
 
 def test_evaluate_rejects_an_unknown_version_before_any_call(

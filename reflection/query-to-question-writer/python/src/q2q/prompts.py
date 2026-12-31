@@ -3,7 +3,8 @@
 Never put a reference query, an expected answer, or a status or payment code here.
 """
 
-from q2q.domain import RunState
+from q2q.describe import describe
+from q2q.domain import RunState, TextColumn
 
 # From appendix A of PLAN.md. Every version of the program gets the same notes.
 SCHEMA_NOTES = """\
@@ -62,11 +63,19 @@ invent problems.
 {SCHEMA_NOTES}"""
 
 
-def review_message(state: RunState) -> str:
-    """The user message for a review: the question, then every attempt in order."""
+def review_message(
+    state: RunState, text_columns: tuple[TextColumn, ...] = ()
+) -> str:
+    """The user message for a review: the question, then every attempt in order.
+
+    Version C has a result for each attempt. Version B has none, so none is shown.
+    """
     parts = [f"Question: {state.question}"]
     for number, attempt in enumerate(state.attempts, start=1):
         parts.append(f"Query {number}:\n{attempt.sql}")
+        feedback = describe(attempt.observation, text_columns)
+        if feedback:
+            parts.append(f"Result of query {number}:\n{feedback}")
         if attempt.critique is not None:
             parts.append(f"Critique of query {number}:\n{attempt.critique}")
     return "\n\n".join(parts)

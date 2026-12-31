@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 
 import anthropic
 
-from q2q.database import create_database, run_query
+from q2q.database import create_database, read_text_columns, run_query
 from q2q.domain import (
     AskReview,
     ModelFailed,
@@ -40,6 +40,7 @@ PROJECT = Path(__file__).resolve().parents[2]
 RESULTS = PROJECT / "results"
 ROWS_SHOWN = 5
 MAX_REWRITES = 2
+FILE_NAMES = {"A": "drafts", "B": "reviews", "C": "feedback-reviews"}
 
 
 def practice_questions(questions: Sequence[Question]) -> tuple[Question, ...]:
@@ -109,7 +110,8 @@ def save(path: Path, name: str, runs: Sequence[DraftRun | ReviewedRun]) -> None:
     never damages the results that were already saved.
     """
     records = [asdict(run) for run in runs]
-    text = json.dumps({name: records}, indent=2, ensure_ascii=False)
+    # Query results can hold dates and decimals, which JSON has no type for.
+    text = json.dumps({name: records}, indent=2, ensure_ascii=False, default=str)
     unfinished = path.with_suffix(".tmp")
     unfinished.write_text(text + "\n", encoding="utf-8")
     unfinished.replace(path)
@@ -156,9 +158,10 @@ def evaluate(arguments: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "version",
         nargs="?",
-        choices=["A", "B"],
+        choices=["A", "B", "C"],
         default="A",
-        help="A: the first draft is final (default). B: the model reviews it alone.",
+        help="A: the first draft is final (default). B: the model reviews it alone. "
+        "C: the model reviews it with the result from the database.",
     )
     version: str = parser.parse_args(arguments).version
 
@@ -169,27 +172,31 @@ def evaluate(arguments: Sequence[str] | None = None) -> None:
     questions = practice_questions(QUESTIONS)
     client = anthropic.Anthropic()
     RESULTS.mkdir(exist_ok=True)
-    name = "drafts" if version == "A" else "reviews"
-    path = RESULTS / f"{name}-{datetime.now():%Y-%m-%d-%H%M%S}.json"
+    path = RESULTS / f"{FILE_NAMES[version]}-{datetime.now():%Y-%m-%d-%H%M%S}.json"
 
     def ask(question: str) -> tuple[str | ModelFailed, Usage]:
         return ask_draft(client, draft_prompt(), question)
-
-    def ask_for_review(state: RunState) -> tuple[Review | ModelFailed, Usage]:
-        return ask_review(client, review_prompt(), review_message(state))
 
     print(f"Version {version}: asking {MODEL} {len(questions)} questions.")
     with TemporaryDirectory() as folder:
         database = Path(folder) / "shop.duckdb"
         create_database(database, (PROJECT / "sql" / "seed.sql").read_text())
 
+        text_columns = read_text_columns(database)
+
         def observe(sql: str) -> Observation:
             return run_query(database, sql)
+
+        def ask_for_review(state: RunState) -> tuple[Review | ModelFailed, Usage]:
+            message = review_message(state, text_columns)
+            return ask_review(client, review_prompt(), message)
 
         if version == "A":
             summary = summarise(run_drafts(questions, ask, observe, path))
         else:
+            # The only difference between B and C is what the reviewing model sees.
+            feedback = no_feedback if version == "B" else observe
             summary = summarise_reviews(
-                run_reviews(questions, ask, ask_for_review, no_feedback, observe, path)
+                run_reviews(questions, ask, ask_for_review, feedback, observe, path)
             )
     print(f"\n{summary}\nSaved: {path}")

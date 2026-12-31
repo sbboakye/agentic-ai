@@ -1,4 +1,4 @@
-from q2q.domain import Attempt, NotRun, RunState
+from q2q.domain import Attempt, NotRun, QueryError, Rows, RunState, TextColumn
 from q2q.prompts import SCHEMA_NOTES, review_message, review_prompt
 
 
@@ -24,3 +24,31 @@ def test_review_message_shows_the_question_and_every_attempt_in_order() -> None:
         "Critique of query 1:\nWrong table\n\n"
         "Query 2:\nSELECT 2"
     )
+
+
+def test_review_message_shows_each_result_between_its_query_and_its_critique() -> None:
+    state = RunState(
+        "How many?",
+        (
+            Attempt("SELECT x", QueryError("x not found"), "Wrong column"),
+            Attempt("SELECT 0 AS n", Rows(("n",), ((0,),))),
+        ),
+    )
+    text_columns = (TextColumn("orders", "status", ("CMP", "SHP")),)
+
+    assert review_message(state, text_columns) == (
+        "Question: How many?\n\n"
+        "Query 1:\nSELECT x\n\n"
+        "Result of query 1:\nError:\nx not found\n\n"
+        "Critique of query 1:\nWrong column\n\n"
+        "Query 2:\nSELECT 0 AS n\n\n"
+        "Result of query 2:\nColumns: n\nRows returned: 1\n0\n\n"
+        "Text columns with few different values:\norders.status: 'CMP', 'SHP'"
+    )
+
+
+def test_text_columns_do_not_change_the_message_of_version_b() -> None:
+    state = RunState("How many?", (Attempt("SELECT 1", NotRun()),))
+    text_columns = (TextColumn("orders", "status", ("CMP",)),)
+
+    assert review_message(state, text_columns) == review_message(state)

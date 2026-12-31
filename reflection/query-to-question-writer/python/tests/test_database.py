@@ -4,8 +4,14 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from q2q.database import MAX_ROWS, run_query
-from q2q.domain import QueryError, Rows
+from q2q.database import (
+    MAX_ROWS,
+    MAX_TEXT_VALUES,
+    create_database,
+    read_text_columns,
+    run_query,
+)
+from q2q.domain import QueryError, Rows, TextColumn
 
 ENDLESS = "SELECT count(*) FROM range(100000000000) a, range(1000000) b"
 
@@ -99,3 +105,44 @@ def test_keeps_at_most_1000_rows(shop: Path) -> None:
 def test_missing_database_is_our_fault_so_it_raises(tmp_path: Path) -> None:
     with pytest.raises(duckdb.IOException):
         run_query(tmp_path / "missing.duckdb", "SELECT 1")
+
+
+def test_text_columns_show_the_real_status_codes(shop: Path) -> None:
+    found = read_text_columns(shop)
+
+    assert TextColumn("orders", "status", ("CMP", "CXL", "RTN", "SHP")) in found
+
+
+def test_text_columns_leave_out_columns_with_many_values(shop: Path) -> None:
+    names = [(found.table, found.column) for found in read_text_columns(shop)]
+
+    assert ("customers", "full_name") not in names
+    assert ("customers", "signed_up_on") not in names
+
+
+def test_text_columns_keep_exactly_the_limit_and_skip_nulls(tmp_path: Path) -> None:
+    path = tmp_path / "limit.duckdb"
+    create_database(
+        path,
+        f"""
+        CREATE TABLE a AS SELECT 'v' || range AS fits FROM range({MAX_TEXT_VALUES});
+        INSERT INTO a VALUES (NULL);
+        CREATE TABLE b AS SELECT 'v' || range AS too_many
+            FROM range({MAX_TEXT_VALUES + 1});
+        CREATE TABLE c (only_nulls VARCHAR);
+        INSERT INTO c VALUES (NULL);
+        CREATE TABLE d AS SELECT 5 AS number;
+        """,
+    )
+
+    found = read_text_columns(path)
+
+    assert [(each.table, each.column) for each in found] == [("a", "fits")]
+    assert len(found[0].values) == MAX_TEXT_VALUES
+
+
+def test_text_columns_accept_unusual_names(tmp_path: Path) -> None:
+    path = tmp_path / "names.duckdb"
+    create_database(path, 'CREATE TABLE "my ""order" AS SELECT \'x\' AS "group"')
+
+    assert read_text_columns(path) == (TextColumn('my "order', "group", ("x",)),)

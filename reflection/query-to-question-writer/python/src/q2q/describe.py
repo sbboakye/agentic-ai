@@ -37,6 +37,13 @@ def describe_text_column(text_column: TextColumn) -> str:
     return f"{text_column.table}.{text_column.column}: {values}"
 
 
+def describe_text_columns(text_columns: tuple[TextColumn, ...]) -> str:
+    lines = ["Text columns with few different values:"]
+    for text_column in text_columns:
+        lines.append(describe_text_column(text_column))
+    return "\n".join(lines)
+
+
 def describe(
     observation: Observation, text_columns: tuple[TextColumn, ...] = ()
 ) -> str:
@@ -54,7 +61,5 @@ def describe(
                 lines.append(describe_row(row))
             if text_columns and found_nothing(rows):
                 lines.append("")
-                lines.append("Text columns with few different values:")
-                for text_column in text_columns:
-                    lines.append(describe_text_column(text_column))
+                lines.append(describe_text_columns(text_columns))
             return "\n".join(lines)

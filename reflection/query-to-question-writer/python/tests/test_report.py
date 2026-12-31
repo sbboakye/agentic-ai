@@ -5,7 +5,14 @@ from q2q.report import (
     DraftRun,
     Outcome,
     ReviewedRun,
+    Score,
+    Version,
+    changes_table,
+    correct_table,
     cost_in_dollars,
+    cost_table,
+    full_report,
+    rewrites_table,
     summarise,
     summarise_reviews,
 )
@@ -71,3 +78,110 @@ def test_review_summary_names_what_was_fixed_and_broken() -> None:
 def test_review_summary_when_nothing_changed() -> None:
     text = summarise_reviews([reviewed("L1", "correct", "correct", "accepted")])
     assert "Fixed by review: 0\nBroken by review: 0\n" in text
+
+
+def score(
+    question_id: str,
+    version: Version,
+    *outcomes: Outcome,
+    repeat: int = 1,
+    kind: str = "loud",
+    output_tokens: int = 2_000,  # costs $0.001
+    stop: Stop = "accepted",
+) -> Score:
+    usage = Usage(output_tokens=output_tokens, seconds=2.0)
+    return Score(question_id, kind, repeat, version, outcomes, stop, usage)
+
+
+# L1: fixed by B's second rewrite, by C's first, and by D.
+# C1: broken by B only.
+SCORES = [
+    score("L1", "A", "wrong"),
+    score("L1", "B", "wrong", "query_error", "correct", output_tokens=6_000),
+    score("L1", "C", "wrong", "correct", output_tokens=6_000),
+    score("L1", "D", "correct"),
+    score("C1", "A", "correct", kind="control"),
+    score("C1", "B", "correct", "wrong", kind="control", output_tokens=6_000),
+    score("C1", "C", "correct", kind="control", output_tokens=4_000),
+    score("C1", "D", "correct", kind="control"),
+]
+
+
+def test_correct_table_counts_final_answers_by_type_and_version() -> None:
+    assert correct_table(SCORES).splitlines() == [
+        "| Question type | A | B | C | D |",
+        "|---|---|---|---|---|",
+        "| loud | 0 of 1 | 1 of 1 | 1 of 1 | 1 of 1 |",
+        "| control | 1 of 1 | 0 of 1 | 1 of 1 | 1 of 1 |",
+        "| all | 1 of 2 | 1 of 2 | 2 of 2 | 2 of 2 |",
+    ]
+
+
+def test_changes_table_shows_what_an_average_hides() -> None:
+    # A and B both score 1 of 2, but B fixed one answer and broke another.
+    assert changes_table(SCORES).splitlines()[2:] == [
+        "| B | 1 | L1 x1 | 1 | C1 x1 |",
+        "| C | 1 | L1 x1 | 0 | none |",
+        "| D | 1 | L1 x1 | 0 | none |",
+    ]
+
+
+def test_changes_are_compared_within_the_same_repeat() -> None:
+    scores = [
+        score("L1", "A", "wrong", repeat=1),
+        score("L1", "A", "correct", repeat=2),
+        score("L1", "C", "correct", repeat=1),
+        score("L1", "C", "wrong", repeat=2),
+        score("L2", "A", "wrong", repeat=1),
+        score("L2", "A", "wrong", repeat=2),
+        score("L2", "C", "correct", repeat=1),
+        score("L2", "C", "correct", repeat=2),
+    ]
+    assert "| C | 3 | L1 x1, L2 x2 | 1 | L1 x1 |" in changes_table(scores)
+
+
+def test_cost_table_gives_the_price_of_each_extra_correct_answer() -> None:
+    assert cost_table(SCORES).splitlines()[2:] == [
+        "| A | $0.00100 | 2.0 | n/a |",
+        "| B | $0.00300 | 2.0 | no extra correct answers |",
+        "| C | $0.00250 | 2.0 | $0.00300 |",
+        "| D | $0.00100 | 2.0 | $0.00000 |",
+    ]
+
+
+def test_cost_table_shows_a_saving_as_a_negative_amount() -> None:
+    scores = [
+        score("L1", "A", "wrong", output_tokens=4_000),
+        score("L1", "B", "wrong"),
+        score("L1", "C", "wrong"),
+        score("L1", "D", "correct"),
+    ]
+    assert cost_table(scores).splitlines()[-1].endswith("| -$0.00100 |")
+
+
+def test_rewrites_table_separates_the_first_from_the_second() -> None:
+    assert rewrites_table(SCORES).splitlines()[2:] == [
+        "| B | first | 2 | 0 | 1 |",
+        "| B | second | 1 | 1 | 0 |",
+        "| C | first | 1 | 1 | 0 |",
+        "| C | second | 0 | 0 | 0 |",
+    ]
+
+
+def test_full_report_has_all_four_tables_and_no_warning() -> None:
+    text = full_report(SCORES)
+    tables = (correct_table, changes_table, cost_table, rewrites_table)
+    for table in tables:
+        assert table(SCORES) in text
+    assert "2 questions, each run 1 times per version." in text
+    assert "Warning" not in text
+
+
+def test_full_report_warns_about_failed_model_calls() -> None:
+    failed = score("L1", "A", "model_failed", stop="model_failed")
+    text = full_report([failed, *SCORES[1:]])
+    assert "the model call failed in 1 of 8 runs" in text
+
+
+def test_full_report_without_results() -> None:
+    assert "no results" in full_report([])

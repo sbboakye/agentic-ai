@@ -1,5 +1,5 @@
 from q2q.domain import Attempt, NotRun, QueryError, Rows, RunState, TextColumn
-from q2q.prompts import SCHEMA_NOTES, review_message, review_prompt
+from q2q.prompts import SCHEMA_NOTES, draft_prompt, review_message, review_prompt
 
 
 def test_review_prompt_asks_for_the_critique_first() -> None:
@@ -52,3 +52,13 @@ def test_text_columns_do_not_change_the_message_of_version_b() -> None:
     text_columns = (TextColumn("orders", "status", ("CMP",)),)
 
     assert review_message(state, text_columns) == review_message(state)
+
+
+def test_only_version_d_lists_the_values_in_the_first_prompt() -> None:
+    text_columns = (TextColumn("orders", "status", ("CMP", "SHP")),)
+
+    assert "CMP" not in draft_prompt()
+    assert draft_prompt(text_columns) == (
+        f"{draft_prompt()}\nText columns with few different values:\n"
+        "orders.status: 'CMP', 'SHP'\n"
+    )

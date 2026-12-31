@@ -8,15 +8,16 @@ You ask a question in plain English. A model writes a database query in SQL (Str
 
 The program is small. The real product is the experiment around it: **does reflection help, on which kinds of mistake, and what does it cost?**
 
-To find out, the same questions go through three versions of the program:
+To find out, the same questions go through four versions of the program:
 
 | Version | What the model sees when it reviews its query | Status |
 |---|---|---|
 | A. No reflection | nothing, the first query is final | built |
 | B. Model alone | the question, notes about the tables, and its own query | built |
 | C. Real feedback | the same, plus the real result or error from the database | built |
+| D. Better first prompt | nothing, but the first prompt lists the values that the text columns hold | built |
 
-The animation shows version C.
+The animation shows version C. Version D tests another explanation: if D does as well as C, the extra information helped, and not the review.
 
 ## Inside the program, function by function
 
@@ -92,19 +93,28 @@ The program then compares the last query's result with the expected answer. The 
 
 ## Results so far
 
-These are single runs on the 15 practice questions, with the model `claude-haiku-5-5`. Another 5 questions are kept aside for the final test.
+These results cover the 15 practice questions, each run 3 times per version, with the model `claude-haiku-5-5`. Another 5 questions are kept aside for the final test.
 
-| Version | Correct | Fixed by review | Broken by review | Cost |
+| Version | Correct | Fixed | Broken | Cost per question |
 |---|---|---|---|---|
-| A. No reflection | 9 of 15 | n/a | n/a | $0.0051 |
-| B. Model alone | 9 of 15 | 0 | 0 | $0.0133 |
-| C. Real feedback | 15 of 15 | 6 | 0 | $0.0160 |
+| A. No reflection | 27 of 45 | n/a | n/a | $0.00033 |
+| B. Model alone | 27 of 45 | 0 | 0 | $0.00085 |
+| C. Real feedback | 45 of 45 | 18 | 0 | $0.00106 |
+| D. Better first prompt | 39 of 45 | 12 | 0 | $0.00031 |
 
-In version B, the model accepted all six of its wrong queries. Four of them guessed a status word such as `'completed'`, and without seeing any result the model could not notice.
+"Fixed" and "broken" compare each version with version A.
 
-In version C, the model corrected all six. When a query finds nothing, the feedback also lists the real codes in the data, such as `CMP`. That list may explain much of the gain on those four questions. The other two were date problems, and the model solved them without the list.
+- **Reviewing alone did not help.** In version B, the model accepted every wrong query.
+- **Four questions needed better information, not reflection.** They use a status code such as `CMP`. Version D got them right at the first try, because its first prompt lists the codes.
+- **Two questions needed the real result.** They depend on an unusual date format. Only version C fixed them, after it saw an error or an empty result.
 
-One run is not proof, because the model's answers vary. The next step repeats every question three times.
+Three limits apply:
+
+- The repeats gave nearly the same result each time, so the 18 fixes are really 6 questions.
+- Every first query was right on the questions with silent mistakes, where a wrong result looks normal. The test therefore says nothing about fixing those.
+- Version D did not show a sample date. With one, it might have matched version C.
+
+The [full report](python/results/measure-2026-12-31-163707.md) has the scores by question type, the time and the effect of each rewrite.
 
 ## Run it
 
@@ -128,6 +138,18 @@ uv run --env-file .env evaluate C
 ```
 
 It prints one line per question, then a summary, and saves every query and critique in `python/results/`.
+
+Run every version three times and write a report with four tables. This also makes paid calls:
+
+```bash
+uv run --env-file .env evaluate all
+```
+
+It saves a `measure-<date>.json` file, and the report next to it as a `.md` file. Write the report again from the saved results, for free:
+
+```bash
+uv run report results/measure-<date>.json
+```
 
 ## Where to look
 

@@ -12,8 +12,8 @@ import pytest
 from eval.questions import QUESTIONS, Question
 from q2q.cli import (
     evaluate,
-    no_feedback,
     practice_questions,
+    report,
     run_draft,
     run_drafts,
     run_reviewed,
@@ -30,6 +30,7 @@ from q2q.domain import (
     RunState,
     Usage,
 )
+from q2q.measure import no_feedback
 from q2q.prompts import draft_prompt, review_prompt
 from q2q.report import DraftRun, ReviewedRun
 
@@ -334,6 +335,82 @@ def test_evaluate_c_shows_the_result_and_finds_the_real_status_code(
     printed = capsys.readouterr().out
     assert "Fixed by review: 1 (V1)" in printed
     assert "Stopped: accepted 15" in printed
+
+
+GUESS = "SELECT count(*) FROM orders WHERE status = 'completed'"
+
+
+def careful_model(request: dict[str, Any]) -> dict[str, str]:
+    """Always guess first. Correct V1 only after seeing the real codes."""
+    [v1] = [question for question in QUESTIONS if question.id == "V1"]
+    message = request["messages"][0]["content"]
+    if message == v1.text and "'CMP'" in request["system"]:
+        return {"sql": v1.reference_sql}  # version D
+    if not message.startswith("Question: "):
+        return {"sql": GUESS}
+    if v1.text in message and "'CMP'" in message and "Query 2:" not in message:
+        return {"critique": "Use CMP", "verdict": "revise", "sql": v1.reference_sql}
+    return {"critique": "Fine", "verdict": "accept", "sql": GUESS}
+
+
+def test_evaluate_all_measures_every_version_and_writes_the_report(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = fake_client(careful_model)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+    monkeypatch.setattr("q2q.cli.RESULTS", tmp_path)
+
+    evaluate(["all"])
+
+    [results] = tmp_path.glob("measure-*.json")
+    records = json.loads(results.read_text())["measurements"]
+    assert len(records) == 15 * 3 * 4
+    order = [(each["score"]["repeat"], each["score"]["question_id"]) for each in records]
+    expected = [
+        (repeat, question.id)
+        for repeat in (1, 2, 3)
+        for question in practice_questions(QUESTIONS)
+        for _ in "ABCD"
+    ]
+    assert order == expected
+
+    text = results.with_suffix(".md").read_text()
+    assert "| visible | 0 of 12 | 0 of 12 | 3 of 12 | 3 of 12 |" in text
+    assert "| B | 0 | none | 0 | none |" in text
+    assert "| C | 3 | V1 x3 | 0 | none |" in text
+    assert text in capsys.readouterr().out
+
+    # The report can be made again from the file, without any call.
+    results.with_suffix(".md").unlink()
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", None)
+    report([str(results)])
+    assert results.with_suffix(".md").read_text() == text
+
+
+def test_evaluate_all_uses_the_held_out_questions_only_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = fake_client(careful_model)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+    monkeypatch.setattr("q2q.cli.RESULTS", tmp_path)
+
+    evaluate(["all", "--held-out"])
+
+    [results] = tmp_path.glob("held-out-*.json")
+    records = json.loads(results.read_text())["measurements"]
+    held_out = {question.id for question in QUESTIONS if question.held_out}
+    assert {each["score"]["question_id"] for each in records} == held_out
+
+
+def test_held_out_questions_need_the_full_measurement(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def never() -> anthropic.Anthropic:
+        raise AssertionError("must not create a client")
+
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never)
+    with pytest.raises(SystemExit):
+        evaluate(["C", "--held-out"])
 
 
 def test_evaluate_rejects_an_unknown_version_before_any_call(

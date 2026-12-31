@@ -3,7 +3,7 @@
 Never put a reference query, an expected answer, or a status or payment code here.
 """
 
-from q2q.describe import describe
+from q2q.describe import describe, describe_text_columns
 from q2q.domain import RunState, TextColumn
 
 # From appendix A of PLAN.md. Every version of the program gets the same notes.
@@ -28,13 +28,18 @@ Rules:
 """
 
 
-def draft_prompt() -> str:
-    """The system prompt for the first draft. The question is sent separately."""
+def draft_prompt(text_columns: tuple[TextColumn, ...] = ()) -> str:
+    """The system prompt for the first draft. The question is sent separately.
+
+    Only version D passes text columns. It lists the same values that version C
+    shows after an empty result, in the same words.
+    """
+    values = f"\n{describe_text_columns(text_columns)}\n" if text_columns else ""
     return f"""\
 Write a DuckDB SQL query that answers the user's question about the database below.
 Write exactly one SELECT statement. It may start with WITH or CTE.
 
-{SCHEMA_NOTES}"""
+{SCHEMA_NOTES}{values}"""
 
 
 def review_prompt() -> str:

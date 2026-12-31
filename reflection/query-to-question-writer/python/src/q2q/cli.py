@@ -4,6 +4,7 @@ import argparse
 import json
 import sys
 from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, replace
 from datetime import datetime
 from pathlib import Path
@@ -11,12 +12,12 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 import anthropic
+from pydantic import TypeAdapter
 
 from q2q.database import create_database, read_text_columns, run_query
 from q2q.domain import (
     AskReview,
     ModelFailed,
-    NotRun,
     Observation,
     QueryError,
     Review,
@@ -25,22 +26,32 @@ from q2q.domain import (
     Usage,
 )
 from q2q.grade import same_result
+from q2q.measure import AskDraft, Measurement, Tools, measure_question, no_feedback
 from q2q.model import MODEL, ask_draft, ask_review
 from q2q.prompts import draft_prompt, review_message, review_prompt
 from q2q.reflect import make_step, run_until_stopped, start
-from q2q.report import DraftRun, ReviewedRun, summarise, summarise_reviews
+from q2q.report import (
+    DraftRun,
+    Outcome,
+    ReviewedRun,
+    Score,
+    full_report,
+    summarise,
+    summarise_reviews,
+)
 
 if TYPE_CHECKING:
     from eval.questions import Question
 
-type AskDraft = Callable[[str], tuple[str | ModelFailed, Usage]]
 type RunQuery = Callable[[str], Observation]
 
 PROJECT = Path(__file__).resolve().parents[2]
 RESULTS = PROJECT / "results"
 ROWS_SHOWN = 5
 MAX_REWRITES = 2
-FILE_NAMES = {"A": "drafts", "B": "reviews", "C": "feedback-reviews"}
+FILE_NAMES = {"A": "drafts", "B": "reviews", "C": "feedback-reviews", "all": "measure"}
+REPEATS = 3
+QUESTIONS_AT_ONCE = 5
 
 
 def practice_questions(questions: Sequence[Question]) -> tuple[Question, ...]:
@@ -76,11 +87,6 @@ def run_draft(question: Question, ask: AskDraft, observe: RunQuery) -> DraftRun:
     return grade_query(question, draft, usage, observe)
 
 
-def no_feedback(sql: str) -> Observation:
-    """Version B: the model reviews its query without seeing any result."""
-    return NotRun()
-
-
 def run_reviewed(
     question: Question,
     ask: AskDraft,
@@ -103,7 +109,9 @@ def run_reviewed(
     return ReviewedRun(draft, final, state.stop, state.attempts)
 
 
-def save(path: Path, name: str, runs: Sequence[DraftRun | ReviewedRun]) -> None:
+def save(
+    path: Path, name: str, runs: Sequence[DraftRun | ReviewedRun | Measurement]
+) -> None:
     """Write every result so far as {name: [...]}, laid out for reading.
 
     The new file replaces the old one in a single move, so a crash while writing
@@ -152,27 +160,91 @@ def run_reviews(
     return tuple(runs)
 
 
+def run_measurement(
+    questions: Sequence[Question], tools: Tools, repeats: int, path: Path
+) -> tuple[Measurement, ...]:
+    """Run every version on every question, several questions at the same time."""
+
+    def measure(job: tuple[int, Question]) -> tuple[Measurement, ...]:
+        repeat, question = job
+
+        def grade(sql: str) -> Outcome:
+            return grade_query(question, sql, Usage(), tools.observe).outcome
+
+        return measure_question(
+            question.id, question.kind, question.text, repeat, tools, grade, MAX_REWRITES
+        )
+
+    jobs: list[tuple[int, Question]] = []
+    for repeat in range(1, repeats + 1):
+        for question in questions:
+            jobs.append((repeat, question))
+
+    done: list[Measurement] = []
+    with ThreadPoolExecutor(QUESTIONS_AT_ONCE) as pool:
+        # `map` gives the results in the order of the jobs.
+        for group in pool.map(measure, jobs):
+            done.extend(group)
+            save(path, "measurements", done)
+            first = group[0].score
+            finals = [f"{each.score.version} {each.score.outcomes[-1]}" for each in group]
+            print(f"{first.repeat}  {first.question_id}  {', '.join(finals)}")
+    return tuple(done)
+
+
+def write_report(path: Path, scores: Sequence[Score]) -> Path:
+    """Write the report next to its results file."""
+    report_path = path.with_suffix(".md")
+    report_path.write_text(full_report(scores), encoding="utf-8")
+    return report_path
+
+
+def report(arguments: Sequence[str] | None = None) -> None:
+    """Write the report again from a saved measurement. This costs nothing."""
+    parser = argparse.ArgumentParser(description=report.__doc__)
+    parser.add_argument("path", type=Path, help="a results/measure-*.json file")
+    path: Path = parser.parse_args(arguments).path
+    records = json.loads(path.read_text(encoding="utf-8"))["measurements"]
+    scores = TypeAdapter(tuple[Score, ...]).validate_python(
+        [record["score"] for record in records]
+    )
+    print(f"Saved: {write_report(path, scores)}")
+
+
 def evaluate(arguments: Sequence[str] | None = None) -> None:
-    """Run one version once on the practice questions. This makes paid calls."""
+    """Run the practice questions once, or `all` for step 7. This makes paid calls."""
     parser = argparse.ArgumentParser(description=evaluate.__doc__)
     parser.add_argument(
         "version",
         nargs="?",
-        choices=["A", "B", "C"],
+        choices=["A", "B", "C", "all"],
         default="A",
         help="A: the first draft is final (default). B: the model reviews it alone. "
-        "C: the model reviews it with the result from the database.",
+        "C: the model reviews it with the result from the database. "
+        f"all: every version, {REPEATS} times, with a report.",
     )
-    version: str = parser.parse_args(arguments).version
+    parser.add_argument(
+        "--held-out",
+        action="store_true",
+        help="only with all: use the held-out questions. Do this once, at the end.",
+    )
+    options = parser.parse_args(arguments)
+    version: str = options.version
+    held_out: bool = options.held_out
+    if held_out and version != "all":
+        parser.error("--held-out works only with all")
 
     # The questions live outside the installed package, next to `src`.
     sys.path.insert(0, str(PROJECT))
     from eval.questions import QUESTIONS
 
     questions = practice_questions(QUESTIONS)
+    if held_out:
+        questions = tuple(question for question in QUESTIONS if question.held_out)
     client = anthropic.Anthropic()
     RESULTS.mkdir(exist_ok=True)
-    path = RESULTS / f"{FILE_NAMES[version]}-{datetime.now():%Y-%m-%d-%H%M%S}.json"
+    name = "held-out" if held_out else FILE_NAMES[version]
+    path = RESULTS / f"{name}-{datetime.now():%Y-%m-%d-%H%M%S}.json"
 
     def ask(question: str) -> tuple[str | ModelFailed, Usage]:
         return ask_draft(client, draft_prompt(), question)
@@ -191,7 +263,15 @@ def evaluate(arguments: Sequence[str] | None = None) -> None:
             message = review_message(state, text_columns)
             return ask_review(client, review_prompt(), message)
 
-        if version == "A":
+        def ask_with_values(question: str) -> tuple[str | ModelFailed, Usage]:
+            return ask_draft(client, draft_prompt(text_columns), question)
+
+        if version == "all":
+            tools = Tools(ask, ask_with_values, ask_for_review, observe)
+            done = run_measurement(questions, tools, REPEATS, path)
+            report_path = write_report(path, [each.score for each in done])
+            summary = f"{report_path.read_text(encoding='utf-8')}\nReport: {report_path}"
+        elif version == "A":
             summary = summarise(run_drafts(questions, ask, observe, path))
         else:
             # The only difference between B and C is what the reviewing model sees.

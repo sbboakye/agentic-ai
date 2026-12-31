@@ -5,7 +5,7 @@ from threading import Timer
 
 import duckdb
 
-from q2q.domain import QueryError, Rows, TextColumn
+from q2q.domain import QueryError, QueryResult, Sql, TextColumn
 
 MAX_ROWS = 1000
 MAX_TEXT_VALUES = 20
@@ -18,8 +18,8 @@ def create_database(path: Path, seed_sql: str) -> None:
 
 
 def _run_select(
-    connection: duckdb.DuckDBPyConnection, sql: str
-) -> Rows | QueryError:
+    connection: duckdb.DuckDBPyConnection, sql: Sql
+) -> QueryResult | QueryError:
     statements = connection.extract_statements(sql)
     if len(statements) != 1:
         return QueryError(f"Send exactly one statement, not {len(statements)}.")
@@ -29,10 +29,12 @@ def _run_select(
     cursor = connection.execute(statement)
     rows = tuple(tuple(row) for row in cursor.fetchmany(MAX_ROWS))
     columns = tuple(column[0] for column in cursor.description or ())
-    return Rows(columns=columns, rows=rows)
+    return QueryResult(columns=columns, rows=rows)
 
 
-def run_query(path: Path, sql: str, timeout_seconds: float = 5) -> Rows | QueryError:
+def run_query(
+    path: Path, sql: Sql, timeout_seconds: float = 5
+) -> QueryResult | QueryError:
     """Run one SELECT. A bad query returns a QueryError and never raises.
 
     A missing or broken database file still raises, because the model did not

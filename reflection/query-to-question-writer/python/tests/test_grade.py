@@ -4,7 +4,8 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from q2q.grade import Row, same_cell, same_result, same_row
+from q2q.domain import Row
+from q2q.grade import same_cell, same_result, same_row
 
 
 @pytest.mark.parametrize(

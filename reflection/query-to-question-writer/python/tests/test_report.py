@@ -1,6 +1,15 @@
 import pytest
 
-from q2q.domain import Attempt, Rows, RunState, Stop, Usage
+from q2q.domain import (
+    Attempt,
+    Kind,
+    QueryResult,
+    QuestionText,
+    RunState,
+    Sql,
+    Stop,
+    Usage,
+)
 from q2q.report import (
     DraftRun,
     Outcome,
@@ -19,9 +28,9 @@ from q2q.report import (
 )
 
 
-def run(question_id: str, kind: str, outcome: Outcome) -> DraftRun:
+def run(question_id: str, kind: Kind, outcome: Outcome) -> DraftRun:
     usage = Usage(input_tokens=1_000, output_tokens=2_000, seconds=1.5)
-    return DraftRun(question_id, kind, outcome, "SELECT 1", "", usage)
+    return DraftRun(question_id, kind, outcome, Sql("SELECT 1"), "", usage)
 
 
 def test_cost_uses_the_input_and_output_prices() -> None:
@@ -86,7 +95,7 @@ def score(
     version: Version,
     *outcomes: Outcome,
     repeat: int = 1,
-    kind: str = "loud",
+    kind: Kind = "loud",
     output_tokens: int = 2_000,  # costs $0.001
     stop: Stop = "accepted",
 ) -> Score:
@@ -189,8 +198,8 @@ def test_full_report_without_results() -> None:
 
 
 def test_answer_shows_every_row_but_each_step_shows_only_ten() -> None:
-    rows = Rows(("n",), tuple((number,) for number in range(12)))
-    state = RunState("Which?", (Attempt("SELECT n", rows, "Fine"),), stop="accepted")
+    rows = QueryResult(("n",), tuple((number,) for number in range(12)))
+    state = RunState(QuestionText("Which?"), (Attempt(Sql("SELECT n"), rows, "Fine"),), stop="accepted")
 
     answer, steps = answer_report(state).split("--- Attempt 1 ---")
 
@@ -200,8 +209,8 @@ def test_answer_shows_every_row_but_each_step_shows_only_ten() -> None:
 
 
 def test_answer_warns_when_nobody_reviewed_the_last_query() -> None:
-    attempt = Attempt("SELECT 1", Rows(("n",), ((1,),)))
-    text = answer_report(RunState("Which?", (attempt,), stop="round_limit"))
+    attempt = Attempt(Sql("SELECT 1"), QueryResult(("n",), ((1,),)))
+    text = answer_report(RunState(QuestionText("Which?"), (attempt,), stop="round_limit"))
 
     assert "nobody reviewed the last query" in text
     assert "Critique\nnone" in text

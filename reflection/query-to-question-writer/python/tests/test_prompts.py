@@ -1,4 +1,13 @@
-from q2q.domain import Attempt, NotRun, QueryError, Rows, RunState, TextColumn
+from q2q.domain import (
+    Attempt,
+    NotRun,
+    QueryError,
+    QueryResult,
+    QuestionText,
+    RunState,
+    Sql,
+    TextColumn,
+)
 from q2q.prompts import SCHEMA_NOTES, draft_prompt, review_message, review_prompt
 
 
@@ -11,10 +20,10 @@ def test_review_prompt_asks_for_the_critique_first() -> None:
 
 def test_review_message_shows_the_question_and_every_attempt_in_order() -> None:
     state = RunState(
-        "How many?",
+        QuestionText("How many?"),
         (
-            Attempt("SELECT 1", NotRun(), "Wrong table"),
-            Attempt("SELECT 2", NotRun()),
+            Attempt(Sql("SELECT 1"), NotRun(), "Wrong table"),
+            Attempt(Sql("SELECT 2"), NotRun()),
         ),
     )
 
@@ -28,10 +37,10 @@ def test_review_message_shows_the_question_and_every_attempt_in_order() -> None:
 
 def test_review_message_shows_each_result_between_its_query_and_its_critique() -> None:
     state = RunState(
-        "How many?",
+        QuestionText("How many?"),
         (
-            Attempt("SELECT x", QueryError("x not found"), "Wrong column"),
-            Attempt("SELECT 0 AS n", Rows(("n",), ((0,),))),
+            Attempt(Sql("SELECT x"), QueryError("x not found"), "Wrong column"),
+            Attempt(Sql("SELECT 0 AS n"), QueryResult(("n",), ((0,),))),
         ),
     )
     text_columns = (TextColumn("orders", "status", ("CMP", "SHP")),)
@@ -48,7 +57,7 @@ def test_review_message_shows_each_result_between_its_query_and_its_critique() -
 
 
 def test_text_columns_do_not_change_the_message_of_version_b() -> None:
-    state = RunState("How many?", (Attempt("SELECT 1", NotRun()),))
+    state = RunState(QuestionText("How many?"), (Attempt(Sql("SELECT 1"), NotRun()),))
     text_columns = (TextColumn("orders", "status", ("CMP",)),)
 
     assert review_message(state, text_columns) == review_message(state)

@@ -4,9 +4,8 @@ Never put `expected` or `reference_sql` into a prompt.
 """
 
 from dataclasses import dataclass
-from typing import Literal
 
-type Kind = Literal["control", "loud", "visible", "silent"]
+from q2q.domain import Kind, Rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -14,7 +13,7 @@ class Question:
     id: str
     kind: Kind
     text: str
-    expected: tuple[tuple[object, ...], ...]
+    expected: Rows
     reference_sql: str = ""  # blank means "not written yet"
     ordered: bool = False  # True when the question asks for a row order
     held_out: bool = False  # True means: only for the final run

@@ -1,9 +1,9 @@
 import dataclasses
 
-from q2q.domain import Observe, RunState, Review, ModelFailed, AskReview, Step, Attempt, QueryError, Usage
+from q2q.domain import Observe, QuestionText, RunState, Sql, Review, ModelFailed, AskReview, Step, Attempt, QueryError, Usage
 
 
-def start(question: str, draft_sql: str, observe: Observe) -> RunState:
+def start(question: QuestionText, draft_sql: Sql, observe: Observe) -> RunState:
     return RunState(
         question,
         (Attempt(draft_sql, observe(draft_sql)),),

@@ -5,7 +5,16 @@ from dataclasses import dataclass
 from typing import Literal
 
 from q2q.describe import describe
-from q2q.domain import Attempt, QueryError, Rows, RunState, Stop, Usage
+from q2q.domain import (
+    Attempt,
+    Kind,
+    QueryError,
+    QueryResult,
+    RunState,
+    Sql,
+    Stop,
+    Usage,
+)
 
 type Outcome = Literal["correct", "wrong", "query_error", "model_failed"]
 type Version = Literal["A", "B", "C", "D"]
@@ -22,9 +31,9 @@ class DraftRun:
     """One graded query. Version A has one per question, version B has two."""
 
     question_id: str
-    kind: str
+    kind: Kind
     outcome: Outcome
-    sql: str | None
+    sql: Sql | None
     detail: str  # what went wrong; empty when correct
     usage: Usage
 
@@ -121,7 +130,7 @@ class Score:
     """How one version did on one question, in one repeat."""
 
     question_id: str
-    kind: str
+    kind: Kind
     repeat: int
     version: Version
     outcomes: tuple[Outcome, ...]  # the first query, then each rewrite
@@ -311,7 +320,7 @@ STOP_WARNINGS: dict[Stop, str] = {
 
 
 def has_answer(state: RunState) -> bool:
-    return isinstance(state.attempts[-1].observation, Rows)
+    return isinstance(state.attempts[-1].observation, QueryResult)
 
 
 def answer_report(state: RunState) -> str:
@@ -321,8 +330,10 @@ def answer_report(state: RunState) -> str:
         parts = [f"No answer. The last query failed:\n{last.observation.message}"]
     else:
         # The user gets every row. The model sees only the first few.
-        rows = len(last.observation.rows) if isinstance(last.observation, Rows) else 0
-        parts = [f"Answer\n{describe(last.observation, rows_shown=rows)}"]
+        shown = 0
+        if isinstance(last.observation, QueryResult):
+            shown = len(last.observation.rows)
+        parts = [f"Answer\n{describe(last.observation, rows_shown=shown)}"]
     if state.stop in STOP_WARNINGS:
         parts.append(f"Warning: {STOP_WARNINGS[state.stop]}.")
     parts.append(f"Final query\n{last.sql}")

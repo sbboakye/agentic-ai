@@ -4,7 +4,15 @@ State facts only. Never say that a result is wrong, and never put an expected
 answer here. In real use, nobody knows the right answer in advance.
 """
 
-from q2q.domain import NotRun, Observation, QueryError, Rows, TextColumn
+from q2q.domain import (
+    NotRun,
+    Observation,
+    QueryError,
+    QueryResult,
+    Row,
+    Rows,
+    TextColumn,
+)
 
 ROWS_SHOWN = 10
 
@@ -18,7 +26,7 @@ def describe_cell(cell: object) -> str:
     return str(cell)
 
 
-def describe_row(row: tuple[object, ...]) -> str:
+def describe_row(row: Row) -> str:
     return " | ".join(describe_cell(cell) for cell in row)
 
 
@@ -27,7 +35,7 @@ def is_zero_or_null(cell: object) -> bool:
     return cell is None or (cell == 0 and not isinstance(cell, bool))
 
 
-def found_nothing(rows: tuple[tuple[object, ...], ...]) -> bool:
+def found_nothing(rows: Rows) -> bool:
     """True if there are no rows, or if every cell is zero or null."""
     return all(is_zero_or_null(cell) for row in rows for cell in row)
 
@@ -55,7 +63,7 @@ def describe(
             return ""
         case QueryError(message=message):
             return f"Error:\n{message}"
-        case Rows(columns=columns, rows=rows):
+        case QueryResult(columns=columns, rows=rows):
             lines = [f"Columns: {' | '.join(columns)}", f"Rows returned: {len(rows)}"]
             if len(rows) > rows_shown:
                 lines.append(f"First {rows_shown} rows:")

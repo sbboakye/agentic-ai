@@ -11,27 +11,27 @@ from q2q.database import (
     read_text_columns,
     run_query,
 )
-from q2q.domain import QueryError, Rows, TextColumn
+from q2q.domain import QueryError, QueryResult, Sql, TextColumn
 
 ENDLESS = "SELECT count(*) FROM range(100000000000) a, range(1000000) b"
 
 
 def error_message(path: Path, sql: str) -> str:
-    result = run_query(path, sql)
+    result = run_query(path, Sql(sql))
     assert isinstance(result, QueryError), result
     return result.message
 
 
 def test_returns_columns_and_rows(shop: Path) -> None:
     sql = "SELECT order_id, status FROM orders ORDER BY order_id LIMIT 2"
-    assert run_query(shop, sql) == Rows(
+    assert run_query(shop, Sql(sql)) == QueryResult(
         columns=("order_id", "status"), rows=((1, "CMP"), (2, "SHP"))
     )
 
 
 def test_empty_result_keeps_its_columns(shop: Path) -> None:
     sql = "SELECT order_id FROM orders WHERE status = 'completed'"
-    assert run_query(shop, sql) == Rows(columns=("order_id",), rows=())
+    assert run_query(shop, Sql(sql)) == QueryResult(columns=("order_id",), rows=())
 
 
 @pytest.mark.parametrize(
@@ -39,8 +39,8 @@ def test_empty_result_keeps_its_columns(shop: Path) -> None:
     ["SELECT 1;", "WITH t AS (SELECT 1 AS n) SELECT n FROM t", "-- note\nSELECT 1"],
 )
 def test_accepts_one_select_however_it_is_written(shop: Path, sql: str) -> None:
-    result = run_query(shop, sql)
-    assert isinstance(result, Rows)
+    result = run_query(shop, Sql(sql))
+    assert isinstance(result, QueryResult)
     assert result.rows == ((1,),)
 
 
@@ -85,7 +85,7 @@ def test_malformed_text_is_a_value(shop: Path) -> None:
 
 def test_stops_a_query_that_never_finishes(shop: Path) -> None:
     started = time.monotonic()
-    result = run_query(shop, ENDLESS, timeout_seconds=0.3)
+    result = run_query(shop, Sql(ENDLESS), timeout_seconds=0.3)
     assert result == QueryError("Query stopped: it ran longer than 0.3 seconds.")
     assert time.monotonic() - started < 3
 
@@ -97,14 +97,14 @@ def test_default_time_limit_is_five_seconds(shop: Path) -> None:
 
 
 def test_keeps_at_most_1000_rows(shop: Path) -> None:
-    result = run_query(shop, "SELECT * FROM range(5000)")
-    assert isinstance(result, Rows)
+    result = run_query(shop, Sql("SELECT * FROM range(5000)"))
+    assert isinstance(result, QueryResult)
     assert len(result.rows) == MAX_ROWS == 1000
 
 
 def test_missing_database_is_our_fault_so_it_raises(tmp_path: Path) -> None:
     with pytest.raises(duckdb.IOException):
-        run_query(tmp_path / "missing.duckdb", "SELECT 1")
+        run_query(tmp_path / "missing.duckdb", Sql("SELECT 1"))
 
 
 def test_text_columns_show_the_real_status_codes(shop: Path) -> None:

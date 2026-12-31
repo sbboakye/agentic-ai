@@ -7,24 +7,24 @@ import anthropic
 import pydantic
 from pydantic import BaseModel
 
-from q2q.domain import ModelFailed, Usage, Review
+from q2q.domain import ModelFailed, ModelResult, QuestionText, Review, Sql, Usage
 
 MODEL = "claude-haiku-5-5"
 
 
 class DraftReply(BaseModel):
-    sql: str
+    sql: Sql
 
 
 class ReviewReply(BaseModel):
     critique: str
     verdict: Literal["accept", "revise"]
-    sql: str
+    sql: Sql
 
 
 def _ask[Reply: BaseModel](
     client: anthropic.Anthropic, system: str, message: str, shape: type[Reply]
-) -> tuple[Reply | ModelFailed, Usage]:
+) -> ModelResult[Reply]:
     """Make one call and return a reply of the given shape, plus what it cost.
 
     This uses `create`, not `parse`. When a reply is cut off, `parse` raises
@@ -64,15 +64,15 @@ def _ask[Reply: BaseModel](
 
 
 def ask_draft(
-    client: anthropic.Anthropic, system: str, question: str
-) -> tuple[str | ModelFailed, Usage]:
+    client: anthropic.Anthropic, system: str, question: QuestionText
+) -> ModelResult[Sql]:
     """Ask for a first query."""
     reply, usage = _ask(client, system, question, DraftReply)
     return (reply if isinstance(reply, ModelFailed) else reply.sql), usage
 
 def ask_review(
     client: anthropic.Anthropic, system: str, message: str
-) -> tuple[Review | ModelFailed, Usage]:
+) -> ModelResult[Review]:
     """Ask for a review of the last query"""
     reply, usage = _ask(client, system, message, ReviewReply)
     if isinstance(reply, ModelFailed):

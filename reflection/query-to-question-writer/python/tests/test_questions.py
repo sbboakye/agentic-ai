@@ -5,7 +5,7 @@ import pytest
 
 from eval.questions import QUESTIONS, Question
 from q2q.database import run_query
-from q2q.domain import Rows
+from q2q.domain import QueryResult, Sql
 from q2q.grade import same_result
 
 
@@ -13,8 +13,8 @@ from q2q.grade import same_result
 def test_reference_query_gives_the_expected_answer(
     shop: Path, question: Question
 ) -> None:
-    result = run_query(shop, question.reference_sql)
-    assert isinstance(result, Rows), result
+    result = run_query(shop, Sql(question.reference_sql))
+    assert isinstance(result, QueryResult), result
     assert same_result(question.expected, result.rows, question.ordered), result.rows
 
 

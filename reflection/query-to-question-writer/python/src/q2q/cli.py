@@ -3,9 +3,9 @@
 import argparse
 import json
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, replace
+from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,20 +16,23 @@ from pydantic import TypeAdapter
 
 from q2q.database import create_database, read_text_columns, run_query
 from q2q.domain import (
-    AskReview,
+    AskDraft,
     ModelFailed,
+    ModelResult,
     Observation,
+    Observe,
     QueryError,
+    QueryResult,
+    QuestionText,
     Review,
-    Rows,
     RunState,
+    Sql,
     Usage,
 )
 from q2q.grade import same_result
-from q2q.measure import AskDraft, Measurement, Tools, measure_question, no_feedback
+from q2q.measure import Measurement, Tools, measure_question, no_feedback, run_loop
 from q2q.model import MODEL, ask_draft, ask_review
 from q2q.prompts import draft_prompt, review_message, review_prompt
-from q2q.reflect import make_step, run_until_stopped, start
 from q2q.report import (
     DraftRun,
     Outcome,
@@ -45,8 +48,6 @@ from q2q.report import (
 if TYPE_CHECKING:
     from eval.questions import Question
 
-type RunQuery = Callable[[str], Observation]
-
 PROJECT = Path(__file__).resolve().parents[2]
 RESULTS = PROJECT / "results"
 ROWS_SHOWN = 5
@@ -61,11 +62,11 @@ def practice_questions(questions: Sequence[Question]) -> tuple[Question, ...]:
 
 
 def grade_query(
-    question: Question, sql: str, usage: Usage, observe: RunQuery
+    question: Question, sql: Sql, usage: Usage, observe: Observe
 ) -> DraftRun:
     """Run a query and compare its result with the expected answer."""
     match observe(sql):
-        case Rows(rows=rows):
+        case QueryResult(rows=rows):
             if same_result(question.expected, rows, question.ordered):
                 return DraftRun(question.id, question.kind, "correct", sql, "", usage)
             count = f"{len(rows)} row{'' if len(rows) == 1 else 's'}"
@@ -79,9 +80,9 @@ def grade_query(
             raise TypeError(f"Grading must run the query, but got {other}")
 
 
-def run_draft(question: Question, ask: AskDraft, observe: RunQuery) -> DraftRun:
+def run_draft(question: Question, ask: AskDraft, observe: Observe) -> DraftRun:
     """Version A: the first draft is final."""
-    draft, usage = ask(question.text)
+    draft, usage = ask(QuestionText(question.text))
     if isinstance(draft, ModelFailed):
         return DraftRun(
             question.id, question.kind, "model_failed", None, draft.reason, usage
@@ -89,25 +90,23 @@ def run_draft(question: Question, ask: AskDraft, observe: RunQuery) -> DraftRun:
     return grade_query(question, draft, usage, observe)
 
 
-def run_reviewed(
-    question: Question,
-    ask: AskDraft,
-    ask_for_review: AskReview,
-    feedback: RunQuery,
-    observe: RunQuery,
-) -> ReviewedRun:
-    """Draft, then review. The model sees `feedback`. Only the grader uses `observe`."""
-    draft = run_draft(question, ask, observe)
+def run_reviewed(question: Question, tools: Tools, feedback: Observe) -> ReviewedRun:
+    """Draft, then review. The model sees `feedback`. The grader uses `tools.observe`."""
+    draft = run_draft(question, tools.ask, tools.observe)
     if draft.sql is None:
         return ReviewedRun(draft, draft, "model_failed", ())
 
-    # Start from the cost of the draft, so the total covers every call.
-    first = replace(start(question.text, draft.sql, feedback), usage=draft.usage)
-    step = make_step(ask_for_review, feedback)
-    state = run_until_stopped(step, first, MAX_REWRITES)
+    state = run_loop(
+        QuestionText(question.text),
+        draft.sql,
+        draft.usage,
+        tools.ask_for_review,
+        feedback,
+        MAX_REWRITES,
+    )
     assert state.stop is not None  # run_until_stopped always sets a reason
 
-    final = grade_query(question, state.attempts[-1].sql, state.usage, observe)
+    final = grade_query(question, state.attempts[-1].sql, state.usage, tools.observe)
     return ReviewedRun(draft, final, state.stop, state.attempts)
 
 
@@ -128,7 +127,7 @@ def save(
 
 
 def run_drafts(
-    questions: Sequence[Question], ask: AskDraft, observe: RunQuery, path: Path
+    questions: Sequence[Question], ask: AskDraft, observe: Observe, path: Path
 ) -> tuple[DraftRun, ...]:
     """Save each result at once, so a crash never loses a call we paid for."""
     runs: list[DraftRun] = []
@@ -142,17 +141,12 @@ def run_drafts(
 
 
 def run_reviews(
-    questions: Sequence[Question],
-    ask: AskDraft,
-    ask_for_review: AskReview,
-    feedback: RunQuery,
-    observe: RunQuery,
-    path: Path,
+    questions: Sequence[Question], tools: Tools, feedback: Observe, path: Path
 ) -> tuple[ReviewedRun, ...]:
     """Like run_drafts, for a version that reviews. Also saves after each question."""
     runs: list[ReviewedRun] = []
     for question in questions:
-        run = run_reviewed(question, ask, ask_for_review, feedback, observe)
+        run = run_reviewed(question, tools, feedback)
         runs.append(run)
         save(path, "reviews", runs)
         print(
@@ -170,11 +164,17 @@ def run_measurement(
     def measure(job: tuple[int, Question]) -> tuple[Measurement, ...]:
         repeat, question = job
 
-        def grade(sql: str) -> Outcome:
+        def grade(sql: Sql) -> Outcome:
             return grade_query(question, sql, Usage(), tools.observe).outcome
 
         return measure_question(
-            question.id, question.kind, question.text, repeat, tools, grade, MAX_REWRITES
+            question.id,
+            question.kind,
+            QuestionText(question.text),
+            repeat,
+            tools,
+            grade,
+            MAX_REWRITES,
         )
 
     jobs: list[tuple[int, Question]] = []
@@ -217,17 +217,17 @@ def make_tools(client: anthropic.Anthropic, database: Path) -> Tools:
     """Build the functions that reach the model and the database."""
     text_columns = read_text_columns(database)
 
-    def ask(question: str) -> tuple[str | ModelFailed, Usage]:
+    def ask(question: QuestionText) -> ModelResult[Sql]:
         return ask_draft(client, draft_prompt(), question)
 
-    def ask_with_values(question: str) -> tuple[str | ModelFailed, Usage]:
+    def ask_with_values(question: QuestionText) -> ModelResult[Sql]:
         return ask_draft(client, draft_prompt(text_columns), question)
 
-    def ask_for_review(state: RunState) -> tuple[Review | ModelFailed, Usage]:
+    def ask_for_review(state: RunState) -> ModelResult[Review]:
         message = review_message(state, text_columns)
         return ask_review(client, review_prompt(), message)
 
-    def observe(sql: str) -> Observation:
+    def observe(sql: Sql) -> Observation:
         return run_query(database, sql)
 
     return Tools(ask, ask_with_values, ask_for_review, observe)
@@ -244,7 +244,7 @@ def ask_question(arguments: Sequence[str] | None = None) -> int:
     """Answer one question about the practice shop. This makes paid calls."""
     parser = argparse.ArgumentParser(prog="ask", description=ask_question.__doc__)
     parser.add_argument("question", help="the question, inside quotes")
-    question: str = parser.parse_args(arguments).question.strip()
+    question = QuestionText(parser.parse_args(arguments).question.strip())
     if not question:
         parser.error("the question is empty")
 
@@ -256,9 +256,9 @@ def ask_question(arguments: Sequence[str] | None = None) -> int:
             print(f"No answer. The model call failed: {draft.reason}", file=sys.stderr)
             return 1
         # This is version C: the model reviews its query with the real result.
-        first = replace(start(question, draft, tools.observe), usage=usage)
-        step = make_step(tools.ask_for_review, tools.observe)
-        state = run_until_stopped(step, first, MAX_REWRITES)
+        state = run_loop(
+            question, draft, usage, tools.ask_for_review, tools.observe, MAX_REWRITES
+        )
     print(answer_report(state))
     return 0 if has_answer(state) else 1
 
@@ -311,13 +311,6 @@ def evaluate(arguments: Sequence[str] | None = None) -> None:
             # The only difference between B and C is what the reviewing model sees.
             feedback = no_feedback if version == "B" else tools.observe
             summary = summarise_reviews(
-                run_reviews(
-                    questions,
-                    tools.ask,
-                    tools.ask_for_review,
-                    feedback,
-                    tools.observe,
-                    path,
-                )
+                run_reviews(questions, tools, feedback, path)
             )
     print(f"\n{summary}\nSaved: {path}")

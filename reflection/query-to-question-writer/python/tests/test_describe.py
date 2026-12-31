@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from q2q.describe import describe, describe_cell
-from q2q.domain import NotRun, Observation, QueryError, Rows, TextColumn
+from q2q.domain import NotRun, Observation, QueryError, QueryResult, Rows, TextColumn
 
 TEXT_COLUMNS = (
     TextColumn("orders", "status", ("CMP", "SHP")),
@@ -28,17 +28,17 @@ def test_an_error_keeps_the_message_of_the_database_unchanged() -> None:
 
 
 def test_a_single_zero_is_stated_without_a_judgement() -> None:
-    assert describe(Rows(("orders",), ((0,),))) == "Columns: orders\nRows returned: 1\n0"
+    assert describe(QueryResult(("orders",), ((0,),))) == "Columns: orders\nRows returned: 1\n0"
 
 
 def test_an_empty_result_still_shows_the_columns() -> None:
-    assert describe(Rows(("month", "orders"), ())) == (
+    assert describe(QueryResult(("month", "orders"), ())) == (
         "Columns: month | orders\nRows returned: 0"
     )
 
 
 def test_rows_keep_their_order_and_their_columns() -> None:
-    result = Rows(("category", "units"), (("Toys", 7), ("Books", None)))
+    result = QueryResult(("category", "units"), (("Toys", 7), ("Books", None)))
 
     assert describe(result) == (
         "Columns: category | units\nRows returned: 2\n'Toys' | 7\n'Books' | NULL"
@@ -46,13 +46,13 @@ def test_rows_keep_their_order_and_their_columns() -> None:
 
 
 def test_ten_rows_are_all_shown() -> None:
-    lines = describe(Rows(("n",), tuple((n,) for n in range(10)))).split("\n")
+    lines = describe(QueryResult(("n",), tuple((n,) for n in range(10)))).split("\n")
 
     assert lines == ["Columns: n", "Rows returned: 10", *[str(n) for n in range(10)]]
 
 
 def test_a_long_result_shows_ten_rows_and_the_full_count() -> None:
-    lines = describe(Rows(("n",), tuple((n,) for n in range(11)))).split("\n")
+    lines = describe(QueryResult(("n",), tuple((n,) for n in range(11)))).split("\n")
 
     assert lines == [
         "Columns: n",
@@ -88,9 +88,9 @@ def test_cells(cell: object, text: str) -> None:
     ],
 )
 def test_a_result_that_found_nothing_lists_the_text_columns(
-    rows: tuple[tuple[object, ...], ...],
+    rows: Rows,
 ) -> None:
-    result = Rows(("n",), rows)
+    result = QueryResult(("n",), rows)
 
     assert describe(result, TEXT_COLUMNS) == describe(result) + LISTED
 
@@ -100,11 +100,11 @@ def test_a_result_that_found_nothing_lists_the_text_columns(
     [
         NotRun(),
         QueryError("Binder Error"),
-        Rows(("n",), ((693,),)),
-        Rows(("category", "units"), (("Toys", 0),)),
-        Rows(("n",), ((0,), (3,))),
-        Rows(("any_left",), ((False,),)),
-        Rows(("name",), (("",),)),
+        QueryResult(("n",), ((693,),)),
+        QueryResult(("category", "units"), (("Toys", 0),)),
+        QueryResult(("n",), ((0,), (3,))),
+        QueryResult(("any_left",), ((False,),)),
+        QueryResult(("name",), (("",),)),
     ],
 )
 def test_any_other_result_does_not_list_them(observation: Observation) -> None:

@@ -8,7 +8,7 @@ import anthropic
 import httpx2
 import pytest
 
-from q2q.domain import ModelFailed, Review
+from q2q.domain import ModelFailed, QuestionText, Review, Sql
 from q2q.model import MODEL, ask_draft, ask_review
 
 type Handler = Callable[[httpx2.Request], httpx2.Response]
@@ -40,7 +40,7 @@ def reply(text: str, stop_reason: str = "end_turn") -> Handler:
 
 def test_returns_the_query_and_what_it_cost() -> None:
     client = client_with(reply('{"sql": "SELECT 1"}'))
-    result, usage = ask_draft(client, "notes", "question")
+    result, usage = ask_draft(client, "notes", QuestionText("question"))
     assert result == "SELECT 1"
     assert (usage.input_tokens, usage.output_tokens) == (120, 30)
     assert usage.seconds > 0
@@ -53,7 +53,7 @@ def test_sends_the_prompt_the_question_and_the_reply_shape() -> None:
         sent.append(json.loads(request.content))
         return reply('{"sql": "SELECT 1"}')(request)
 
-    ask_draft(client_with(record), "notes", "question")
+    ask_draft(client_with(record), "notes", QuestionText("question"))
     [body] = sent
     assert body["model"] == MODEL
     assert body["system"] == "notes"
@@ -84,14 +84,14 @@ def test_sends_the_prompt_the_question_and_the_reply_shape() -> None:
 def test_stopping_early_is_a_failure_that_still_counts_its_tokens(
     text: str, stop_reason: str
 ) -> None:
-    result, usage = ask_draft(client_with(reply(text, stop_reason)), "s", "q")
+    result, usage = ask_draft(client_with(reply(text, stop_reason)), "s", QuestionText("q"))
     assert result == ModelFailed(f"Stopped early: {stop_reason}")
     assert (usage.input_tokens, usage.output_tokens) == (120, 30)
 
 
 @pytest.mark.parametrize("text", ["", "not json", '{"query": "SELECT 1"}'])
 def test_a_reply_of_the_wrong_shape_is_a_failure(text: str) -> None:
-    result, usage = ask_draft(client_with(reply(text)), "s", "q")
+    result, usage = ask_draft(client_with(reply(text)), "s", QuestionText("q"))
     assert isinstance(result, ModelFailed)
     assert "wrong shape" in result.reason
     assert usage.output_tokens == 30
@@ -100,7 +100,7 @@ def test_a_reply_of_the_wrong_shape_is_a_failure(text: str) -> None:
 def test_an_api_error_is_a_failure() -> None:
     error = {"type": "error", "error": {"type": "api_error", "message": "broken"}}
     client = client_with(lambda request: httpx2.Response(500, json=error))
-    result, usage = ask_draft(client, "s", "q")
+    result, usage = ask_draft(client, "s", QuestionText("q"))
     assert isinstance(result, ModelFailed)
     assert "InternalServerError" in result.reason
     assert (usage.input_tokens, usage.output_tokens) == (0, 0)
@@ -110,7 +110,7 @@ def test_a_lost_connection_is_a_failure() -> None:
     def fail(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ConnectError("no network")
 
-    result, _ = ask_draft(client_with(fail), "s", "q")
+    result, _ = ask_draft(client_with(fail), "s", QuestionText("q"))
     assert isinstance(result, ModelFailed)
     assert "APIConnectionError" in result.reason
 

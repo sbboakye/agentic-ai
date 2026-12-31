@@ -3,12 +3,24 @@
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 
-from q2q.domain import AskReview, Attempt, ModelFailed, NotRun, Observation, Observe, Usage
+from q2q.domain import (
+    AskDraft,
+    AskReview,
+    Attempt,
+    Kind,
+    ModelFailed,
+    NotRun,
+    Observation,
+    Observe,
+    QuestionText,
+    RunState,
+    Sql,
+    Usage,
+)
 from q2q.reflect import make_step, run_until_stopped, start
 from q2q.report import Outcome, Score, Version
 
-type AskDraft = Callable[[str], tuple[str | ModelFailed, Usage]]
-type Grade = Callable[[str], Outcome]
+type Grade = Callable[[Sql], Outcome]
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,15 +41,29 @@ class Tools:
     observe: Observe
 
 
-def no_feedback(sql: str) -> Observation:
+def no_feedback(sql: Sql) -> Observation:
     """Version B: the model reviews its query without seeing any result."""
     return NotRun()
 
 
+def run_loop(
+    question: QuestionText,
+    draft: Sql,
+    draft_usage: Usage,
+    ask_for_review: AskReview,
+    feedback: Observe,
+    max_rewrites: int,
+) -> RunState:
+    """Review a first query until a stop rule applies. The model sees `feedback`."""
+    # Start from the cost of the draft, so the total covers every call.
+    first = replace(start(question, draft, feedback), usage=draft_usage)
+    return run_until_stopped(make_step(ask_for_review, feedback), first, max_rewrites)
+
+
 def measure_question(
     question_id: str,
-    kind: str,
-    text: str,
+    kind: Kind,
+    text: QuestionText,
     repeat: int,
     tools: Tools,
     grade: Grade,
@@ -47,7 +73,7 @@ def measure_question(
 
     def run_version(
         version: Version,
-        draft: str | ModelFailed,
+        draft: Sql | ModelFailed,
         usage: Usage,
         feedback: Observe,
         rewrites: int,
@@ -57,10 +83,7 @@ def measure_question(
                 question_id, kind, repeat, version, ("model_failed",), "model_failed", usage
             )
             return Measurement(failed, ())
-        # Start from the cost of the draft, so the total covers every call.
-        first = replace(start(text, draft, feedback), usage=usage)
-        step = make_step(tools.ask_for_review, feedback)
-        state = run_until_stopped(step, first, rewrites)
+        state = run_loop(text, draft, usage, tools.ask_for_review, feedback, rewrites)
         assert state.stop is not None  # run_until_stopped always sets a reason
         outcomes = tuple(grade(attempt.sql) for attempt in state.attempts)
         score = Score(

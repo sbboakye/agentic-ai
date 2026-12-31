@@ -22,16 +22,22 @@ from q2q.cli import (
 )
 from q2q.database import run_query
 from q2q.domain import (
+    AskDraft,
+    AskReview,
     Attempt,
     ModelFailed,
+    ModelResult,
     NotRun,
     Observation,
+    Observe,
+    QueryResult,
+    QuestionText,
     Review,
-    Rows,
     RunState,
+    Sql,
     Usage,
 )
-from q2q.measure import no_feedback
+from q2q.measure import Tools, no_feedback
 from q2q.prompts import draft_prompt, review_prompt
 from q2q.report import DraftRun, ReviewedRun
 
@@ -40,34 +46,34 @@ C1 = QUESTIONS[0]
 
 
 @pytest.fixture
-def observe(shop: Path) -> Callable[[str], Observation]:
+def observe(shop: Path) -> Observe:
     return lambda sql: run_query(shop, sql)
 
 
-def test_a_right_query_is_correct(observe: Callable[[str], Observation]) -> None:
-    run = run_draft(C1, lambda question: (C1.reference_sql, COST), observe)
-    assert run == DraftRun("C1", "control", "correct", C1.reference_sql, "", COST)
+def test_a_right_query_is_correct(observe: Observe) -> None:
+    run = run_draft(C1, lambda question: (Sql(C1.reference_sql), COST), observe)
+    assert run == DraftRun("C1", "control", "correct", Sql(C1.reference_sql), "", COST)
 
 
 def test_a_wrong_query_shows_what_it_returned(
-    observe: Callable[[str], Observation],
+    observe: Observe,
 ) -> None:
-    sql = "SELECT count(*) FROM customers"
+    sql = Sql("SELECT count(*) FROM customers")
     run = run_draft(C1, lambda question: (sql, COST), observe)
     assert run.outcome == "wrong"
     assert run.detail == "1 row: ((200,),)"
 
 
 def test_a_failing_query_shows_the_database_message(
-    observe: Callable[[str], Observation],
+    observe: Observe,
 ) -> None:
-    run = run_draft(C1, lambda question: ("SELECT nope", COST), observe)
+    run = run_draft(C1, lambda question: (Sql("SELECT nope"), COST), observe)
     assert run.outcome == "query_error"
     assert "nope" in run.detail
 
 
 def test_a_failed_model_call_is_not_run_against_the_database() -> None:
-    def never(sql: str) -> Observation:
+    def never(sql: Sql) -> Observation:
         raise AssertionError("must not run")
 
     run = run_draft(C1, lambda question: (ModelFailed("refused"), COST), never)
@@ -75,13 +81,13 @@ def test_a_failed_model_call_is_not_run_against_the_database() -> None:
 
 
 def test_the_model_sees_only_the_question_text(
-    observe: Callable[[str], Observation],
+    observe: Observe,
 ) -> None:
     seen: list[str] = []
 
-    def ask(question: str) -> tuple[str, Usage]:
+    def ask(question: QuestionText) -> ModelResult[Sql]:
         seen.append(question)
-        return "SELECT 1", COST
+        return Sql("SELECT 1"), COST
 
     run_draft(C1, ask, observe)
     assert seen == [C1.text]
@@ -94,15 +100,15 @@ def test_practice_questions_leave_out_the_held_out_ones() -> None:
 
 
 def test_each_result_is_saved_before_the_next_call(
-    tmp_path: Path, observe: Callable[[str], Observation]
+    tmp_path: Path, observe: Observe
 ) -> None:
     path = tmp_path / "runs.json"
     saved_before_call: list[int] = []
 
-    def ask(question: str) -> tuple[str, Usage]:
+    def ask(question: QuestionText) -> ModelResult[Sql]:
         saved = json.loads(path.read_text())["drafts"] if path.exists() else []
         saved_before_call.append(len(saved))
-        return "SELECT 192", COST
+        return Sql("SELECT 192"), COST
 
     questions: tuple[Question, ...] = QUESTIONS[:3]
     runs = run_drafts(questions, ask, observe, path)
@@ -118,7 +124,7 @@ def test_a_crash_while_saving_keeps_the_earlier_results(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = tmp_path / "runs.json"
-    run = DraftRun("C1", "control", "correct", "SELECT 1", "", COST)
+    run = DraftRun("C1", "control", "correct", Sql("SELECT 1"), "", COST)
     save(path, "drafts", [run])
 
     def half_written(self: Path, text: str, encoding: str) -> int:
@@ -135,7 +141,7 @@ def test_a_crash_while_saving_keeps_the_earlier_results(
 
 def test_saved_results_are_laid_out_for_reading(tmp_path: Path) -> None:
     path = tmp_path / "runs.json"
-    save(path, "drafts", [DraftRun("C1", "control", "wrong", "SELECT 1", "é", COST)])
+    save(path, "drafts", [DraftRun("C1", "control", "wrong", Sql("SELECT 1"), "é", COST)])
     text = path.read_text(encoding="utf-8")
     assert text.startswith('{\n  "drafts": [\n    {\n      "question_id": "C1",\n')
     assert '"detail": "é"' in text
@@ -143,29 +149,34 @@ def test_saved_results_are_laid_out_for_reading(tmp_path: Path) -> None:
 
 def test_results_with_dates_and_decimals_can_be_saved(tmp_path: Path) -> None:
     path = tmp_path / "runs.json"
-    draft = DraftRun("C1", "control", "correct", "SELECT 1", "", COST)
-    rows = Rows(("day", "amount"), ((date(2025, 1, 31), Decimal("12.50")),))
+    draft = DraftRun("C1", "control", "correct", Sql("SELECT 1"), "", COST)
+    rows = QueryResult(("day", "amount"), ((date(2025, 1, 31), Decimal("12.50")),))
     save(
         path,
         "reviews",
-        [ReviewedRun(draft, draft, "accepted", (Attempt("SELECT 1", rows),))],
+        [ReviewedRun(draft, draft, "accepted", (Attempt(Sql("SELECT 1"), rows),))],
     )
 
     [record] = json.loads(path.read_text())["reviews"]
     assert record["attempts"][0]["observation"]["rows"] == [["2025-01-31", "12.50"]]
 
 
-WRONG = "SELECT count(*) FROM customers"
+WRONG = Sql("SELECT count(*) FROM customers")
+
+
+def tools_with(ask: AskDraft, ask_for_review: AskReview, observe: Observe) -> Tools:
+    """Tools for one version. Only the full measurement uses `ask_with_values`."""
+    return Tools(ask, ask, ask_for_review, observe)
 
 
 def test_version_b_reviews_without_feedback_and_grades_draft_and_final(
-    observe: Callable[[str], Observation],
+    observe: Observe,
 ) -> None:
     seen: list[RunState] = []
     reviews = iter(
         [
-            Review("Counts test customers", "revise", C1.reference_sql),
-            Review("Looks right", "accept", C1.reference_sql),
+            Review("Counts test customers", "revise", Sql(C1.reference_sql)),
+            Review("Looks right", "accept", Sql(C1.reference_sql)),
         ]
     )
 
@@ -173,9 +184,8 @@ def test_version_b_reviews_without_feedback_and_grades_draft_and_final(
         seen.append(state)
         return next(reviews), COST
 
-    run = run_reviewed(
-        C1, lambda question: (WRONG, COST), ask_for_review, no_feedback, observe
-    )
+    tools = tools_with(lambda question: (WRONG, COST), ask_for_review, observe)
+    run = run_reviewed(C1, tools, no_feedback)
 
     assert (run.draft.outcome, run.final.outcome) == ("wrong", "correct")
     assert run.stop == "accepted"
@@ -192,15 +202,14 @@ def test_version_b_reviews_without_feedback_and_grades_draft_and_final(
 
 
 def test_a_failed_review_keeps_the_draft(
-    observe: Callable[[str], Observation],
+    observe: Observe,
 ) -> None:
-    run = run_reviewed(
-        C1,
-        lambda question: (C1.reference_sql, COST),
+    tools = tools_with(
+        lambda question: (Sql(C1.reference_sql), COST),
         lambda state: (ModelFailed("refused"), COST),
-        no_feedback,
         observe,
     )
+    run = run_reviewed(C1, tools, no_feedback)
     assert run.stop == "model_failed"
     assert run.final.outcome == "correct"
 
@@ -209,12 +218,13 @@ def test_a_failed_draft_is_not_reviewed() -> None:
     def never(value: object) -> tuple[Review, Usage]:
         raise AssertionError("must not run")
 
-    def never_run(sql: str) -> Observation:
+    def never_run(sql: Sql) -> Observation:
         raise AssertionError("must not run")
 
-    run = run_reviewed(
-        C1, lambda question: (ModelFailed("refused"), COST), never, never_run, never_run
+    tools = tools_with(
+        lambda question: (ModelFailed("refused"), COST), never, never_run
     )
+    run = run_reviewed(C1, tools, never_run)
     assert (run.final.outcome, run.stop) == ("model_failed", "model_failed")
     assert run.final.usage == COST
 

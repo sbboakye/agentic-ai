@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from decimal import Decimal
 
-type Row = tuple[object, ...]
+from q2q.domain import Row
 
 TOLERANCE = 0.01
 

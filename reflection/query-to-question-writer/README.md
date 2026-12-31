@@ -91,30 +91,31 @@ flowchart TD
 
 The program then compares the last query's result with the expected answer. The model never sees the expected answer.
 
-## Results so far
+## Results
 
-These results cover the 15 practice questions, each run 3 times per version, with the model `claude-haiku-5-5`. Another 5 questions are kept aside for the final test.
+Each question ran 3 times per version, with the model `claude-haiku-5-5`. The 5 held-out questions ran only once the prompts were final, to check that the prompts were not tuned to the other 15.
 
-| Version | Correct | Fixed | Broken | Cost per question |
-|---|---|---|---|---|
-| A. No reflection | 27 of 45 | n/a | n/a | $0.00033 |
-| B. Model alone | 27 of 45 | 0 | 0 | $0.00085 |
-| C. Real feedback | 45 of 45 | 18 | 0 | $0.00106 |
-| D. Better first prompt | 39 of 45 | 12 | 0 | $0.00031 |
+This table counts correct answers:
 
-"Fixed" and "broken" compare each version with version A.
+| Version | Practice questions | Held-out questions | Both |
+|---|---|---|---|
+| A. No reflection | 27 of 45 | 9 of 15 | 36 of 60 |
+| B. Model alone | 27 of 45 | 9 of 15 | 36 of 60 |
+| C. Real feedback | 45 of 45 | 15 of 15 | 60 of 60 |
+| D. Better first prompt | 39 of 45 | 12 of 15 | 51 of 60 |
 
 - **Reviewing alone did not help.** In version B, the model accepted every wrong query.
-- **Four questions needed better information, not reflection.** They use a status code such as `CMP`. Version D got them right at the first try, because its first prompt lists the codes.
-- **Two questions needed the real result.** They depend on an unusual date format. Only version C fixed them, after it saw an error or an empty result.
+- **Five questions needed better information, not reflection.** They use a code such as `CMP`. Version D got them right at the first try, because its first prompt lists the codes.
+- **Three questions needed the real result.** They depend on an unusual date format. Only version C fixed them, after it saw an error, a zero or an empty result.
+- **No version turned a right answer into a wrong one.**
 
 Three limits apply:
 
-- The repeats gave nearly the same result each time, so the 18 fixes are really 6 questions.
+- The repeats gave nearly the same result each time, so version C's 24 fixes are really 8 questions.
 - Every first query was right on the questions with silent mistakes, where a wrong result looks normal. The test therefore says nothing about fixing those.
 - Version D did not show a sample date. With one, it might have matched version C.
 
-The [full report](python/results/measure-2026-12-31-163707.md) has the scores by question type, the time and the effect of each rewrite.
+The full reports have the scores by question type, the cost and the time: [practice questions](python/results/measure-2026-12-31-163707.md) and [held-out questions](python/results/held-out-2026-12-31-164441.md).
 
 ## Run it
 

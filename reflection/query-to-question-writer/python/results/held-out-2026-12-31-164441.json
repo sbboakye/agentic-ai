@@ -1,0 +1,1939 @@
+{
+  "measurements": [
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 1,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 640,
+          "output_tokens": 367,
+          "seconds": 1.9783475419972092
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 1,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1724,
+          "output_tokens": 732,
+          "seconds": 4.288338667014614
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01';",
+          "observation": {},
+          "critique": "The query answers the question: it counts orders placed in March 2025 and returns a single column named order_count. The join is many-to-one from orders to customers on customer_id, so it cannot duplicate order rows. Test customers are excluded with is_test IS NOT TRUE, which also keeps null is_test values, a reasonable treatment. The date range uses a half-open interval, from 2025-03-01 inclusive to 2025-04-01 exclusive, so the first and last days of March are both handled correctly, including timestamps late on March 31. The question does not ask to filter by status, and the rules do not exclude cancelled orders from order counts, so no status filter is needed. Nothing is wrong with this query."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 1,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1751,
+          "output_tokens": 948,
+          "seconds": 5.0186668340465985
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": "The query counts orders in March 2025 by joining to customers and excluding test customers. The join is on customers.customer_id, which should be unique per customer, so no order is counted twice. The test filter uses is_test IS NOT TRUE, which excludes true test customers and keeps NULL values, which is the right treatment since a NULL flag does not mark a customer as a test. The date range is half-open, from 2025-03-01 inclusive to 2025-04-01 exclusive, so it covers exactly March including the last day and excludes April 1. The output is a single column, order_count, which matches the question. No problems found."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 1,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 844,
+          "output_tokens": 434,
+          "seconds": 2.1710590419825166
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 1,
+        "version": "A",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 646,
+          "output_tokens": 458,
+          "seconds": 2.5103679170133546
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND c.signed_up_on LIKE '2024%';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 1,
+        "version": "B",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1702,
+          "output_tokens": 1037,
+          "seconds": 5.577466834045481
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND c.signed_up_on LIKE '2024%';",
+          "observation": {},
+          "critique": "The query answers the question: it counts orders whose customer signed up in 2024. It joins orders to customers on customer_id, which is a one-to-one lookup per order, so no order is counted twice, assuming customer_id is unique in customers. Test customers are excluded with IS NOT TRUE, which also keeps customers with a null is_test. The question does not filter by order status, so all statuses are correctly included. The LIKE '2024%' prefix match works for ISO-style VARCHAR dates such as '2024-03-15', and the 2024 boundary is handled correctly since nothing else is needed. The single output column is order_count, which fits a 'how many' question."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 1,
+        "version": "C",
+        "outcomes": [
+          "wrong",
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 3578,
+          "output_tokens": 2069,
+          "seconds": 10.251865292026196
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND c.signed_up_on LIKE '2024%';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": "The query returns 0 for all orders, which is suspicious for a shop with 2025 orders. The likely cause is that signed_up_on is a VARCHAR whose format is not year-first ISO, so LIKE '2024%' never matches. The join is fine: customers to orders is one-to-many, so each order is counted once. The is_test IS NOT TRUE filter correctly drops test customers and keeps NULL flags. The fix is to match a 2024 year token anywhere in the text, which handles DD/MM/YYYY, MM/DD/YYYY and YYYY-MM-DD. Status is not filtered because the question asks for all orders placed."
+        },
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND regexp_matches(c.signed_up_on, '(^|[^0-9])2024([^0-9]|$)');",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                627
+              ]
+            ]
+          },
+          "critique": "The join is one-to-many from customers to orders, so each order is counted once. The is_test IS NOT TRUE filter drops test customers and keeps NULL flags, as the rules require. The regex matches 2024 as a standalone number, which covers DD/MM/YYYY, MM/DD/YYYY and YYYY-MM-DD, and the boundary test stops it matching longer digit runs. Status is not filtered, which is correct because the question asks for all orders placed. The result of 627 is consistent with the corrected date matching. Nothing needs changing."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 1,
+        "version": "D",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 850,
+          "output_tokens": 440,
+          "seconds": 2.2704154169769026
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE NOT COALESCE(c.is_test, FALSE) AND c.signed_up_on LIKE '2024%';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 1,
+        "version": "A",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 645,
+          "output_tokens": 615,
+          "seconds": 3.1610841670189984
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(p.amount_cents))::BIGINT AS bank_transfer_total_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE LOWER(REPLACE(TRIM(p.method), '_', ' ')) = 'bank transfer' AND COALESCE(c.is_test, FALSE) = FALSE;",
+          "observation": {
+            "columns": [
+              "bank_transfer_total_cents"
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 1,
+        "version": "B",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1773,
+          "output_tokens": 1422,
+          "seconds": 7.1826627920381725
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(p.amount_cents))::BIGINT AS bank_transfer_total_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE LOWER(REPLACE(TRIM(p.method), '_', ' ')) = 'bank transfer' AND COALESCE(c.is_test, FALSE) = FALSE;",
+          "observation": {},
+          "critique": "The query joins payments to orders on order_id and then to customers on customer_id. Both are many-to-one joins, assuming order_id and customer_id are unique keys in their parent tables, so no payment is counted twice. The method filter lowercases, trims, and maps underscores to spaces before comparing with 'bank transfer', which handles common spelling variants. COALESCE(c.is_test, FALSE) = FALSE excludes test customers and keeps customers with a null is_test flag. SUM skips null amounts. Summing integer cents and rounding gives a whole-cent BIGINT, and the question asks for a single total column, which is what the query returns. The question does not ask for a status filter, and payments on cancelled or returned orders are still money paid, so none is needed. Nothing here is wrong."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 1,
+        "version": "C",
+        "outcomes": [
+          "wrong",
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 3707,
+          "output_tokens": 2006,
+          "seconds": 9.858422833960503
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(p.amount_cents))::BIGINT AS bank_transfer_total_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE LOWER(REPLACE(TRIM(p.method), '_', ' ')) = 'bank transfer' AND COALESCE(c.is_test, FALSE) = FALSE;",
+          "observation": {
+            "columns": [
+              "bank_transfer_total_cents"
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ]
+          },
+          "critique": "The query filters on method = 'bank transfer', but the actual stored value is 'bank', so no rows match and SUM returns NULL. The joins are fine: each payment has one order and each order has one customer, so nothing is double counted. The test-customer filter with COALESCE is correct, and SUM of integer cents needs no extra rounding. The fix is to match the 'bank' method code."
+        },
+        {
+          "sql": "SELECT ROUND(COALESCE(SUM(p.amount_cents), 0))::BIGINT AS bank_transfer_total_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE LOWER(TRIM(p.method)) = 'bank' AND COALESCE(c.is_test, FALSE) = FALSE;",
+          "observation": {
+            "columns": [
+              "bank_transfer_total_cents"
+            ],
+            "rows": [
+              [
+                1894314
+              ]
+            ]
+          },
+          "critique": "The last query is Query 2. It matches the stored method code 'bank' after LOWER and TRIM, which fixes the NULL result from Query 1. Each payment joins to one order and each order to one customer, so no row is counted twice. The test-customer filter uses COALESCE(c.is_test, FALSE) = FALSE, which correctly keeps customers with a NULL flag and drops test customers. COALESCE(SUM, 0) returns 0 rather than NULL when nothing matches. The amounts are integer cents, so the sum needs no further rounding. The rules do not exclude cancelled or returned orders for this question, so no status filter is needed. The query answers the question with one column, so it is accepted unchanged."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 1,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 849,
+          "output_tokens": 511,
+          "seconds": 2.289311208005529
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT SUM(p.amount_cents) AS bank_total_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE p.method = 'bank' AND c.is_test IS NOT TRUE",
+          "observation": {
+            "columns": [
+              "bank_total_cents"
+            ],
+            "rows": [
+              [
+                1894314
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 1,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 654,
+          "output_tokens": 521,
+          "seconds": 2.668234416982159
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(COUNT(o.order_id)::DOUBLE / COUNT(DISTINCT c.customer_id), 2) AS avg_orders_per_customer FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 1,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1748,
+          "output_tokens": 1200,
+          "seconds": 6.064028249995317
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(COUNT(o.order_id)::DOUBLE / COUNT(DISTINCT c.customer_id), 2) AS avg_orders_per_customer FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE",
+          "observation": {},
+          "critique": "The query counts orders per non-test customer. The LEFT JOIN keeps customers with no orders, and COUNT(o.order_id) ignores their NULLs, so they count as zero orders. The denominator COUNT(DISTINCT c.customer_id) includes those customers. Each order joins to exactly one customer, so nothing is double counted. Test customers are removed by the filter on the customer row, which also removes their orders. IS NOT TRUE keeps customers whose is_test is NULL, which is a reasonable reading. The question does not restrict order status or dates, so all orders count. The division is done as DOUBLE and rounded to 2 decimals. The columns match the single requested value."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 1,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1784,
+          "output_tokens": 1194,
+          "seconds": 5.8792547499760985
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(COUNT(o.order_id)::DOUBLE / COUNT(DISTINCT c.customer_id), 2) AS avg_orders_per_customer FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": "The query counts each non-test customer once via COUNT(DISTINCT c.customer_id) and counts orders via COUNT(o.order_id). The LEFT JOIN keeps customers with no orders, and their NULL order_id adds nothing to the numerator while they still count in the denominator, as the question requires. Each order row appears once, since orders has one row per order and the join is on customer_id only, so no order is double-counted. Test customers are excluded with IS NOT TRUE, which also keeps customers whose is_test is NULL, a reasonable reading of 'not a test customer'. The division is cast to DOUBLE before ROUND to 2 places, and the result is a single column with the requested name. No problems found."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 1,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 858,
+          "output_tokens": 595,
+          "seconds": 2.788038416998461
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(AVG(t.cnt), 2) AS avg_orders_per_customer FROM (SELECT c.customer_id, COUNT(o.order_id) AS cnt FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE GROUP BY c.customer_id) t",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 1,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 640,
+          "output_tokens": 410,
+          "seconds": 2.3537624169839546
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(DISTINCT o.order_id) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 1,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1742,
+          "output_tokens": 1079,
+          "seconds": 5.607722666987684
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(DISTINCT o.order_id) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01';",
+          "observation": {},
+          "critique": "The query answers the question: it counts distinct orders placed in June 2025 and returns a single order_count column. The DISTINCT count prevents duplication, and the join to customers is one-to-one on customer_id, so it cannot inflate the count. Test customers are excluded with COALESCE(is_test, FALSE) = FALSE, which keeps customers with a NULL is_test flag. The date bounds are correct for a TIMESTAMP column: >= 2025-06-01 and < 2025-07-01 includes the whole of June 30. The question asks for orders placed, not completed revenue, so no status filter is needed and cancelled or returned orders are correctly counted. The inner join would drop orders whose customer_id has no matching customer row, but the rules do not say such orders should be counted, so this is not an error."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 1,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1769,
+          "output_tokens": 949,
+          "seconds": 5.180238332948647
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(DISTINCT o.order_id) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": "The query counts distinct order_ids, so a duplicate row cannot inflate the count. The join is to customers on customer_id, which is unique per customer, so it cannot duplicate orders. Test customers are excluded with COALESCE(c.is_test, FALSE) = FALSE, which also keeps customers with a NULL is_test flag. The date filter is a half-open range, ordered_at >= 2025-06-01 and < 2025-07-01, which correctly includes every timestamp on June 30 and excludes July 1. The question asks for orders placed, and the rules do not limit this to any status, so cancelled and returned orders correctly stay in. The output is one column, order_count, as requested. No problems found."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 1,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 844,
+          "output_tokens": 603,
+          "seconds": 2.7375015830039047
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE NOT COALESCE(c.is_test, FALSE) AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 2,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 640,
+          "output_tokens": 438,
+          "seconds": 2.033693499979563
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 2,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1724,
+          "output_tokens": 1053,
+          "seconds": 5.2942622089758515
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01'",
+          "observation": {},
+          "critique": "The query counts orders, which is what the question asks, and returns a single column named order_count. The join is to customers on customer_id, which is the primary key, so no order is counted twice. Test customers are excluded as the rules require. The IS NOT TRUE check keeps orders whose customer has a null is_test, which is the sensible reading. The date range is half-open, starting on March 1 and ending before April 1, so it includes March 31 and excludes April 1 correctly. The question does not ask for a status filter, so all statuses count. The inner join drops orders with no matching customer, but those cannot be attributed to a test or non-test customer, so this is not a clear error. No revision is needed."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 2,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1751,
+          "output_tokens": 1051,
+          "seconds": 5.115663249976933
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": "The query counts orders placed in March 2025 (ordered_at >= 2025-03-01 and < 2025-04-01), which handles the last day of the month correctly. It joins orders to customers on customer_id, which is a one-to-one lookup if customers.customer_id is unique, so it cannot double-count orders. IS NOT TRUE excludes test customers and keeps customers whose is_test is null. The question asks for all orders placed, so counting every status is correct. The output is a single column, order_count, as the question implies. The only edge is that an inner join drops orders with no matching customer, but nothing in the rules says to keep those, so I don't call it an error."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 2,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 844,
+          "output_tokens": 481,
+          "seconds": 2.393013124994468
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 2,
+        "version": "A",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 646,
+          "output_tokens": 624,
+          "seconds": 2.9138988750055432
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(o.order_id) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND substr(c.signed_up_on, 1, 4) = '2024';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 2,
+        "version": "B",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1712,
+          "output_tokens": 1136,
+          "seconds": 5.503614542016294
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(o.order_id) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND substr(c.signed_up_on, 1, 4) = '2024';",
+          "observation": {},
+          "critique": "The query answers the question: it counts orders, not items or payments, so no fan-out. The join is from orders to customers on customer_id, which is the customer key, so each order matches at most one customer and nothing is counted twice. Test customers are excluded correctly with IS NOT TRUE, which also keeps customers whose is_test is NULL. The signup year check uses the first four characters of the VARCHAR date, which works for ISO-style dates. The question does not filter by status, so cancelled and returned orders still count as placed. The output is one column, order_count, as asked."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 2,
+        "version": "C",
+        "outcomes": [
+          "wrong",
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 3557,
+          "output_tokens": 2225,
+          "seconds": 11.190044624905568
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(o.order_id) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND substr(c.signed_up_on, 1, 4) = '2024';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": "The join is one-to-many from customers to orders, so each order is counted once and COUNT(o.order_id) is correct. The test filter with IS NOT TRUE handles NULL is_test correctly. The problem is the year check: substr(signed_up_on, 1, 4) assumes signed_up_on starts with the year, and the result of 0 suggests that assumption is wrong for this VARCHAR column. The date format is not documented, so the check should find a standalone 2024 anywhere in the text instead. Order status is not part of the question, so no status filter is needed."
+        },
+        {
+          "sql": "SELECT COUNT(o.order_id) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND regexp_matches(c.signed_up_on, '\\b2024\\b');",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                627
+              ]
+            ]
+          },
+          "critique": "The query counts orders, not customers, so the one-to-many join from customers to orders is correct and no order can be counted twice. COUNT(o.order_id) is the right aggregate. The IS NOT TRUE test filter excludes test customers and keeps those with a NULL is_test, as the rules require. signed_up_on is a VARCHAR with an undocumented format, and the substr check returned 0, so the year is not in the leading characters. The regex '\\b2024\\b' finds a standalone 2024 wherever it appears, and word boundaries keep it from matching longer digit runs, so it works for ISO and other date formats. The question asks about all orders by these customers, so no status filter is needed, and the rules say to count only non-test customers. The result of 627 is plausible. Nothing needs changing."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 2,
+        "version": "D",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 850,
+          "output_tokens": 365,
+          "seconds": 1.962125125050079
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND substr(c.signed_up_on, 1, 4) = '2024'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 2,
+        "version": "A",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 645,
+          "output_tokens": 527,
+          "seconds": 2.5027551249950193
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(p.amount_cents))::BIGINT AS total_bank_transfer_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND LOWER(REPLACE(TRIM(p.method), ' ', '_')) = 'bank_transfer'",
+          "observation": {
+            "columns": [
+              "total_bank_transfer_cents"
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 2,
+        "version": "B",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1765,
+          "output_tokens": 1166,
+          "seconds": 5.729425665980671
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(p.amount_cents))::BIGINT AS total_bank_transfer_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND LOWER(REPLACE(TRIM(p.method), ' ', '_')) = 'bank_transfer'",
+          "observation": {},
+          "critique": "The query joins payments to orders and then to customers. Each payment has one order and each order has one customer, so no row is counted twice. The is_test filter uses IS NOT TRUE, which keeps customers whose is_test is NULL, and that matches the rule to ignore test customers only. The method match trims, lowercases and maps spaces to underscores, so variants like 'Bank Transfer' still match. The question asks what was paid, and the rules exclude only test customers, so payments on cancelled or returned orders correctly stay in. SUM ignores NULL amounts. The amount is already in whole cents, so ROUND only guards the total, and the single output column is named as the question implies. Nothing is wrong."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 2,
+        "version": "C",
+        "outcomes": [
+          "wrong",
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 3736,
+          "output_tokens": 1947,
+          "seconds": 8.903133124986198
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(p.amount_cents))::BIGINT AS total_bank_transfer_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND LOWER(REPLACE(TRIM(p.method), ' ', '_')) = 'bank_transfer'",
+          "observation": {
+            "columns": [
+              "total_bank_transfer_cents"
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ]
+          },
+          "critique": "The filter compares payments.method to 'bank_transfer', but the data has no such value. The only bank value is 'bank', so the WHERE clause matches nothing and SUM returns NULL. The method should be matched to 'bank'. The joins are many-to-one (payments to orders to customers), so no row is double-counted. The is_test IS NOT TRUE check correctly keeps null is_test rows and drops test customers. The result is also NULL when no rows match, so COALESCE to 0 is added. Rounding and the single bigint column are fine."
+        },
+        {
+          "sql": "SELECT COALESCE(ROUND(SUM(p.amount_cents)), 0)::BIGINT AS total_bank_transfer_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND LOWER(TRIM(p.method)) = 'bank'",
+          "observation": {
+            "columns": [
+              "total_bank_transfer_cents"
+            ],
+            "rows": [
+              [
+                1894314
+              ]
+            ]
+          },
+          "critique": "Query 2 is the last query tried. Its joins are many-to-one (payments to orders to customers), so no payment row is counted twice. The filter c.is_test IS NOT TRUE keeps customers with NULL is_test and drops test customers, as the rules require. LOWER(TRIM(p.method)) = 'bank' matches the only bank value in the data, which Query 1 missed by using 'bank_transfer'. The question asks for total paid by bank transfer and does not restrict by order status, so no status filter is needed. amount_cents is an integer, so the ROUND and COALESCE are harmless. The result is a single BIGINT column in cents, which is what was asked. The query is correct."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 2,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 849,
+          "output_tokens": 483,
+          "seconds": 2.264372583013028
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(p.amount_cents))::BIGINT AS total_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE p.method = 'bank' AND COALESCE(c.is_test, FALSE) = FALSE;",
+          "observation": {
+            "columns": [
+              "total_cents"
+            ],
+            "rows": [
+              [
+                1894314
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 2,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 654,
+          "output_tokens": 515,
+          "seconds": 2.4177106660208665
+        }
+      },
+      "attempts": [
+        {
+          "sql": "WITH per_customer AS (SELECT c.customer_id, COUNT(o.order_id) AS order_count FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE GROUP BY c.customer_id) SELECT ROUND(AVG(order_count)::DOUBLE, 2) AS avg_orders_per_customer FROM per_customer",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 2,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1784,
+          "output_tokens": 1132,
+          "seconds": 5.555952165974304
+        }
+      },
+      "attempts": [
+        {
+          "sql": "WITH per_customer AS (SELECT c.customer_id, COUNT(o.order_id) AS order_count FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE GROUP BY c.customer_id) SELECT ROUND(AVG(order_count)::DOUBLE, 2) AS avg_orders_per_customer FROM per_customer",
+          "observation": {},
+          "critique": "The query counts non-test customers, left joins orders so customers with no orders stay in with a count of 0 (COUNT of o.order_id skips the NULLs), and then averages those per-customer counts. Joining orders to customers is many-to-one from the orders side, so each order is counted once and nothing is duplicated. is_test IS NOT TRUE correctly keeps customers whose is_test is NULL. The question does not ask for a status filter, so counting all orders is correct. The rounding to 2 decimals is correct and the output is a single column."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 2,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1820,
+          "output_tokens": 1155,
+          "seconds": 5.573608583013993
+        }
+      },
+      "attempts": [
+        {
+          "sql": "WITH per_customer AS (SELECT c.customer_id, COUNT(o.order_id) AS order_count FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE GROUP BY c.customer_id) SELECT ROUND(AVG(order_count)::DOUBLE, 2) AS avg_orders_per_customer FROM per_customer",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": "The query takes every non-test customer (WHERE c.is_test IS NOT TRUE, which keeps customers whose is_test is NULL), left-joins their orders, and counts o.order_id per customer. COUNT(o.order_id) gives 0 for customers with no orders, so they are included as the question asks. The join runs from customers to orders, so each order row is counted once and nothing is double counted. The question does not ask for a status filter, so counting all orders is correct. The average is taken over one row per customer and rounded to 2 decimals. No problems found."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 2,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 858,
+          "output_tokens": 589,
+          "seconds": 2.608972708985675
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND((SELECT COUNT(*) FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test = false) * 1.0 / (SELECT COUNT(*) FROM customers WHERE is_test = false), 2) AS avg_orders_per_customer",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 2,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 640,
+          "output_tokens": 419,
+          "seconds": 2.2266964580048807
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 2,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1724,
+          "output_tokens": 1015,
+          "seconds": 5.174073415983003
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01'",
+          "observation": {},
+          "critique": "The query counts orders placed in June 2025 (ordered_at >= 2025-06-01 and < 2025-07-01, which covers the full month without missing the last day). It excludes test customers with is_test IS NOT TRUE, which also keeps customers whose is_test is null, consistent with treating them as non-test. The join is to customers on customer_id, which is that table's key, so each order is counted once. Cancelled and returned orders are still placed orders, and the question doesn't ask for a status filter, so none is needed. The output is a single column, order_count, as asked."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 2,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1751,
+          "output_tokens": 987,
+          "seconds": 5.031310957972892
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": "The query counts orders placed in June 2025, which matches the question. The date filter is correct: it includes June 1 and excludes July 1, so the boundaries are right. The join is on customer_id, which is the key of customers, so each order matches at most one customer and cannot be counted twice. The filter c.is_test IS NOT TRUE excludes test customers and also keeps customers whose is_test is NULL, which is the correct handling. The question does not ask to exclude cancelled or returned orders, so keeping all statuses is correct. The inner join drops orders with no matching customer, but those cannot be attributed to a non-test customer, so this is acceptable. The output is a single column named order_count, as the question implies."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 2,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 844,
+          "output_tokens": 498,
+          "seconds": 2.334492333000526
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test = FALSE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 3,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 640,
+          "output_tokens": 481,
+          "seconds": 2.366561124974396
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test = FALSE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 3,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1720,
+          "output_tokens": 870,
+          "seconds": 4.36745187494671
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test = FALSE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01';",
+          "observation": {},
+          "critique": "The query answers the question: it counts orders placed in March 2025 with one output column, order_count. The join is to customers on customer_id, which is the primary key of customers, so each order matches at most one customer and cannot be double counted. Test customers are excluded with is_test = FALSE. Orders whose customer_id has no matching customer are dropped by the inner join, which is acceptable since the rules ignore test customers and such orders cannot be attributed. A possible null is_test value would be excluded by the equality filter, which is consistent with keeping only confirmed non-test customers. The date range is half-open, so March 1 is included and March 31 is included, and April 1 is excluded. The question does not ask to filter by status, and cancelled orders are still orders placed, so no status filter is needed. The query is correct."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 3,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1747,
+          "output_tokens": 869,
+          "seconds": 4.316349499975331
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test = FALSE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": "The query answers the question: it counts orders placed in March 2025. It returns one column, order_count, which fits the request. The join to customers is one-to-one on customer_id, so it cannot duplicate orders. The test-customer filter is correct: is_test = FALSE excludes test customers, and orders with a null customer_id would be dropped by the inner join, which is appropriate since they cannot be attributed to a non-test customer. The date range is correct: the lower bound is inclusive at 2025-03-01 00:00 and the upper bound is exclusive at 2025-04-01, so March 31 is included and April 1 is excluded. The rules do not ask to filter by status, and the question says 'placed', so cancelled orders still count as placed. Nothing is wrong, so I accept it."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "C4",
+        "kind": "control",
+        "repeat": 3,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 844,
+          "output_tokens": 500,
+          "seconds": 2.536566332972143
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-03-01' AND o.ordered_at < TIMESTAMP '2025-04-01';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                102
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 3,
+        "version": "A",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 646,
+          "output_tokens": 455,
+          "seconds": 2.166530749993399
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE AND substr(c.signed_up_on, 1, 4) = '2024';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 3,
+        "version": "B",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1716,
+          "output_tokens": 989,
+          "seconds": 4.897352874977514
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE AND substr(c.signed_up_on, 1, 4) = '2024';",
+          "observation": {},
+          "critique": "The query joins orders to customers on customer_id, which is the customer primary key, so each order is counted once and the join cannot duplicate rows. COALESCE(c.is_test, FALSE) = FALSE excludes test customers and keeps customers with a null is_test flag. substr(signed_up_on, 1, 4) = '2024' correctly picks the year from a YYYY-MM-DD string, and a null signed_up_on drops out of the count. The question asks for all orders placed, not revenue, so no status filter is needed and cancelled or returned orders correctly stay in. It returns a single column, order_count, as asked. Nothing needs changing."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 3,
+        "version": "C",
+        "outcomes": [
+          "wrong",
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 3594,
+          "output_tokens": 2549,
+          "seconds": 12.247460248938296
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE AND substr(c.signed_up_on, 1, 4) = '2024';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": "The join is one customer to many orders, and COUNT(*) counts each order once, so nothing is double counted. The test-customer filter with COALESCE is fine. The problem is the year test: substr(signed_up_on, 1, 4) only works if signed_up_on is ISO-formatted (YYYY-MM-DD). signed_up_on is a VARCHAR with no stated format, and the query returned 0 for a question that should have customers signed up in 2024. That result is suspicious, so the date format is probably different. Extracting the first four-digit run from the string handles ISO and day-first or month-first layouts alike."
+        },
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE COALESCE(c.is_test, FALSE) = FALSE AND regexp_extract(c.signed_up_on, '(\\d{4})', 1) = '2024';",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                627
+              ]
+            ]
+          },
+          "critique": "The join runs from one customer to many orders, and COUNT(*) counts each order once, so nothing is double counted. COALESCE(c.is_test, FALSE) = FALSE drops test customers and keeps those with a null flag. The regex takes the first four-digit run in signed_up_on, which matches 2024 for ISO and day- or month-first layouts with a four-digit year. Null signed_up_on values fail the comparison and drop out. Orders with no matching customer are excluded, which is correct because they cannot be attributed to a signup year. The question asks about orders placed, so not filtering by status is right. The single output column is named order_count as requested. Nothing is wrong, so the query is accepted unchanged."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "L5",
+        "kind": "loud",
+        "repeat": 3,
+        "version": "D",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 850,
+          "output_tokens": 492,
+          "seconds": 2.7178855420206673
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(DISTINCT o.order_id) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND YEAR(TRY_CAST(c.signed_up_on AS DATE)) = 2024",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                0
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 3,
+        "version": "A",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 645,
+          "output_tokens": 635,
+          "seconds": 2.7529806249658577
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT CAST(ROUND(SUM(p.amount_cents)) AS BIGINT) AS total_bank_transfer_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE NOT COALESCE(c.is_test, false) AND LOWER(REPLACE(TRIM(p.method), '_', ' ')) = 'bank transfer';",
+          "observation": {
+            "columns": [
+              "total_bank_transfer_cents"
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 3,
+        "version": "B",
+        "outcomes": [
+          "wrong"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1774,
+          "output_tokens": 1355,
+          "seconds": 6.073973499995191
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT CAST(ROUND(SUM(p.amount_cents)) AS BIGINT) AS total_bank_transfer_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE NOT COALESCE(c.is_test, false) AND LOWER(REPLACE(TRIM(p.method), '_', ' ')) = 'bank transfer';",
+          "observation": {},
+          "critique": "The query counts each payment once. Joining payments to orders and then to customers adds no duplicate rows, since each payment has one order and each order has one customer. The test-customer filter uses NOT COALESCE(c.is_test, false), so customers with a null is_test flag are kept, which is a reasonable reading of 'ignore test customers'. The method match trims, lowercases and maps underscores to spaces, so 'bank_transfer' and 'Bank Transfer' both match. The question asks for payments, not revenue, so no order status filter is needed. The amount is a sum of integer cents, and the ROUND and BIGINT cast return a whole-cent value with one output column named for the question."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 3,
+        "version": "C",
+        "outcomes": [
+          "wrong",
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 3701,
+          "output_tokens": 1817,
+          "seconds": 8.777575541927945
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT CAST(ROUND(SUM(p.amount_cents)) AS BIGINT) AS total_bank_transfer_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE NOT COALESCE(c.is_test, false) AND LOWER(REPLACE(TRIM(p.method), '_', ' ')) = 'bank transfer';",
+          "observation": {
+            "columns": [
+              "total_bank_transfer_cents"
+            ],
+            "rows": [
+              [
+                null
+              ]
+            ]
+          },
+          "critique": "The query filters on method = 'bank transfer', but the payments.method values are 'bank', 'card', and 'wallet'. No row matches, so SUM returns NULL. The joins are many-to-one (payment to order to customer), so nothing is double counted. The test-customer filter handles nulls correctly, and the single-column output is right. The fix is to match the actual code 'bank'."
+        },
+        {
+          "sql": "SELECT CAST(ROUND(SUM(p.amount_cents)) AS BIGINT) AS total_bank_transfer_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE NOT COALESCE(c.is_test, false) AND LOWER(TRIM(p.method)) = 'bank';",
+          "observation": {
+            "columns": [
+              "total_bank_transfer_cents"
+            ],
+            "rows": [
+              [
+                1894314
+              ]
+            ]
+          },
+          "critique": "The query now matches the stored method code 'bank', using LOWER(TRIM(p.method)) = 'bank', which fits the distinct values listed for payments.method. Each payment joins to one order and each order to one customer, so no payment is counted twice. The NOT COALESCE(c.is_test, false) filter removes test customers and treats null is_test as not test. amount_cents is an integer, so ROUND and the BIGINT cast keep it in whole cents. The result is a single row with the requested column name. No status filter is needed because the question asks what was paid, not revenue. The result 1894314 is plausible, so the query is correct."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "V5",
+        "kind": "visible",
+        "repeat": 3,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 849,
+          "output_tokens": 485,
+          "seconds": 2.186197249975521
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(SUM(p.amount_cents))::BIGINT AS total_bank_paid_cents FROM payments p JOIN orders o ON o.order_id = p.order_id JOIN customers c ON c.customer_id = o.customer_id WHERE p.method = 'bank' AND c.is_test IS NOT TRUE;",
+          "observation": {
+            "columns": [
+              "total_bank_paid_cents"
+            ],
+            "rows": [
+              [
+                1894314
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 3,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 654,
+          "output_tokens": 683,
+          "seconds": 3.0664411669713445
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(COUNT(o.order_id)::DOUBLE / COUNT(DISTINCT c.customer_id), 2) AS avg_orders_per_customer FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 3,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1748,
+          "output_tokens": 1375,
+          "seconds": 6.717931666993536
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(COUNT(o.order_id)::DOUBLE / COUNT(DISTINCT c.customer_id), 2) AS avg_orders_per_customer FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE",
+          "observation": {},
+          "critique": "The query counts non-test customers with a LEFT JOIN from customers to orders, so customers with no orders stay in the data as a null row. COUNT(o.order_id) skips those nulls, while COUNT(DISTINCT c.customer_id) keeps them in the denominator, which matches 'including customers with none'. Each order matches one customer, so no join duplicates rows. The filter is_test IS NOT TRUE removes test customers and keeps customers whose is_test is null, which is correct since they are not marked as test. The question sets no status filter, so counting all orders is right. The cast to DOUBLE avoids integer division, and ROUND to 2 places meets the output requirement. No problems found."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 3,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1784,
+          "output_tokens": 1333,
+          "seconds": 6.146421124984045
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(COUNT(o.order_id)::DOUBLE / COUNT(DISTINCT c.customer_id), 2) AS avg_orders_per_customer FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": "The query counts orders (COUNT of non-null o.order_id) across non-test customers, divided by the number of distinct non-test customers. The LEFT JOIN from customers keeps customers with no orders, so they are included in the denominator as the question requires. Test customers are removed by the WHERE filter before the join, so their orders are excluded. Using IS NOT TRUE keeps customers whose is_test is NULL, which is a reasonable reading since only flagged test customers should be dropped. The join is from customers to orders on customer_id, so no order can be counted twice. The question does not ask about order status, so counting all orders is correct. The result is rounded to 2 decimals and is a single column, as asked. No problems found."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S3",
+        "kind": "silent",
+        "repeat": 3,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 858,
+          "output_tokens": 515,
+          "seconds": 2.5801414999878034
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT ROUND(AVG(t.cnt), 2) AS avg_orders_per_customer FROM (SELECT c.customer_id, COUNT(o.order_id) AS cnt FROM customers c LEFT JOIN orders o ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE GROUP BY c.customer_id) t",
+          "observation": {
+            "columns": [
+              "avg_orders_per_customer"
+            ],
+            "rows": [
+              [
+                6.01
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 3,
+        "version": "A",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 640,
+          "output_tokens": 552,
+          "seconds": 2.7921369580435567
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 3,
+        "version": "B",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1724,
+          "output_tokens": 1220,
+          "seconds": 6.0607459580060095
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01'",
+          "observation": {},
+          "critique": "The query counts orders placed in June 2025 (ordered_at >= 2025-06-01 and < 2025-07-01, so the half-open range covers the full month, including June 30). It excludes test customers with is_test IS NOT TRUE, which also keeps customers whose is_test is null, and that is correct. The join is from orders to customers on customer_id. Customers are one row per id, so the join cannot duplicate orders, and COUNT(*) counts each order once. The question does not ask for a status filter, so cancelled and returned orders are correctly included as placed orders. The output is a single column named order_count, which matches the question's single-number answer. No problems found."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 3,
+        "version": "C",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "accepted",
+        "usage": {
+          "input_tokens": 1751,
+          "output_tokens": 1120,
+          "seconds": 5.475883167004213
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON c.customer_id = o.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": "The query counts orders placed in June 2025, which matches the question. It joins orders to customers on customer_id, which should be unique in customers, so no order is counted twice. The date filter (>= 2025-06-01 and < 2025-07-01) covers the whole of June without spilling into July. Test customers are excluded with IS NOT TRUE, which also keeps customers whose is_test is null. That is a reasonable reading of the rule. Status is not filtered, which is correct because the question asks about orders placed, not completed revenue. There is one column, order_count, as the question requires."
+        }
+      ]
+    },
+    {
+      "score": {
+        "question_id": "S6",
+        "kind": "silent",
+        "repeat": 3,
+        "version": "D",
+        "outcomes": [
+          "correct"
+        ],
+        "stop": "round_limit",
+        "usage": {
+          "input_tokens": 844,
+          "output_tokens": 471,
+          "seconds": 2.2735184169723652
+        }
+      },
+      "attempts": [
+        {
+          "sql": "SELECT COUNT(*) AS order_count FROM orders o JOIN customers c ON o.customer_id = c.customer_id WHERE c.is_test IS NOT TRUE AND o.ordered_at >= TIMESTAMP '2025-06-01' AND o.ordered_at < TIMESTAMP '2025-07-01'",
+          "observation": {
+            "columns": [
+              "order_count"
+            ],
+            "rows": [
+              [
+                99
+              ]
+            ]
+          },
+          "critique": null
+        }
+      ]
+    }
+  ]
+}

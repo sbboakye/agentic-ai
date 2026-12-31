@@ -115,7 +115,7 @@ Three limits apply:
 - Every first query was right on the questions with silent mistakes, where a wrong result looks normal. The test therefore says nothing about fixing those.
 - Version D did not show a sample date. With one, it might have matched version C.
 
-The full reports have the scores by question type, the cost and the time: [practice questions](python/results/measure-2026-12-31-163707.md) and [held-out questions](python/results/held-out-2026-12-31-164441.md).
+[`FINDINGS.md`](FINDINGS.md) explains these results, with one full example of a fix and one of a miss. The full reports have the scores by question type, the cost and the time: [practice questions](python/results/measure-2026-12-31-163707.md) and [held-out questions](python/results/held-out-2026-12-31-164441.md).
 
 ## Run it
 
@@ -154,6 +154,7 @@ uv run report results/measure-<date>.json
 
 ## Where to look
 
+- [`FINDINGS.md`](FINDINGS.md): what the experiment showed
 - [`PLAN.md`](PLAN.md): the full design and the build steps
 - [`python/src/q2q/reflect.py`](python/src/q2q/reflect.py): the loop and its stop rules
 - [`python/src/q2q/prompts.py`](python/src/q2q/prompts.py): what the model is told

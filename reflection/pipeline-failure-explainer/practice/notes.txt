@@ -1,0 +1,17 @@
+What should be true of a normal run:
+- The pipeline starts at 06:00 each morning. run_date is the day before.
+- There are 24 stores and each sends one file. order_id is only unique within a store.
+- Each store file holds one day of orders, dated run_date. Most stores send about 50 rows, but real trading days vary.
+- Each row has a whole-number quantity of 1 or more and a price above 0.
+- products.csv holds 40 products, one row per sku.
+- rates.csv holds one rate each for EUR, GBP and USD. A rate is the euros you get for 1 unit of that currency. Rates change daily.
+- finance.csv is a total typed in by the finance team. It should be within 1 percent of ours.
+- Up to 5 percent of a store's rows may be rejected.
+- The warehouse is a shared database that other teams also use.
+
+How to name the culprit. Give the one thing that has to be fixed, as one of:
+- a file name, such as store_01.csv, if its contents are wrong or missing
+- a settings key, such as min_rows, if its value is wrong
+- a function name, such as read_csv, if the code is wrong for good input
+- warehouse, if the database itself is the problem
+- unknown, if the evidence fits several causes and does not settle which one

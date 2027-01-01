@@ -1,0 +1,23 @@
+[project]
+name = "explainer"
+version = "0.1.0"
+description = "Pipeline failure explainer with reflection"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=2.25.0",
+    "pydantic>=2.14.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.16,<0.12"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "hypothesis>=6.179.0",
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+]

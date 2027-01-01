@@ -68,8 +68,9 @@ def run_query(
             return QueryError(
                 f"Query stopped: it ran longer than {timeout_seconds:g} seconds."
             )
-        # DuckDB raises TypeError when the text is not valid Unicode.
-        except (duckdb.Error, TypeError) as error:
+        # DuckDB raises TypeError when the query is not valid Unicode, and
+        # UnicodeDecodeError when the text in the data is not.
+        except (duckdb.Error, TypeError, UnicodeDecodeError) as error:
             return QueryError(str(error))
         finally:
             # Wait for the timer, so it can never touch a closed connection.
@@ -95,7 +96,7 @@ def read_text_columns(connect: Connect) -> tuple[TextColumn, ...]:
     """Find each text column with few different values, such as a status code.
 
     Nulls do not count as a value. A column with more than MAX_TEXT_VALUES
-    different values, such as a name, is left out.
+    different values, such as a name, is left out. So is one that cannot be read.
     """
     found: list[TextColumn] = []
     with connect() as connection:
@@ -104,10 +105,13 @@ def read_text_columns(connect: Connect) -> tuple[TextColumn, ...]:
                 continue
             # One value more than the limit is enough to see that there are too many.
             name = _quoted(column)
-            rows = connection.execute(
-                f"SELECT DISTINCT {name} FROM {_quoted(table)} "
-                f"WHERE {name} IS NOT NULL ORDER BY {name} LIMIT {MAX_TEXT_VALUES + 1}"
-            ).fetchall()
+            try:
+                rows = connection.execute(
+                    f"SELECT DISTINCT {name} FROM {_quoted(table)} WHERE {name} "
+                    f"IS NOT NULL ORDER BY {name} LIMIT {MAX_TEXT_VALUES + 1}"
+                ).fetchall()
+            except (duckdb.Error, UnicodeDecodeError):
+                continue  # One unreadable column must not hide the others.
             if 0 < len(rows) <= MAX_TEXT_VALUES:
                 values = tuple(row[0] for row in rows)
                 found.append(TextColumn(table, column, values))

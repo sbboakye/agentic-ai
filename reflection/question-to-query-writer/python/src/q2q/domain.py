@@ -70,6 +70,13 @@ class Database:
     run_query: Callable[[Sql], QueryResult | QueryError]
 
 
+@dataclass(frozen=True, slots=True)
+class OpenFailed:
+    """The database could not be opened, for example because of a wrong path."""
+
+    message: str
+
+
 type Observation = QueryResult | QueryError | NotRun
 
 

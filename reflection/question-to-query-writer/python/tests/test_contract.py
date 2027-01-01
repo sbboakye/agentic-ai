@@ -4,13 +4,16 @@ To test a new plug, add one function to OPENERS. It creates the practice data
 below in a folder, and opens it with a time limit in seconds.
 """
 
+import sqlite3
 import time
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from q2q.databases.duckdb_file import create_database, open_duckdb_file
+from q2q.databases.gateway import open_sqlite
 from q2q.domain import Database, QueryError, QueryResult, Sql, TextColumn
 
 SEED = """
@@ -30,9 +33,16 @@ def open_duckdb(folder: Path, timeout_seconds: float) -> Database:
     return open_duckdb_file(path, timeout_seconds)
 
 
+def open_sqlite_file(folder: Path, timeout_seconds: float) -> Database:
+    path = folder / "small.sqlite"
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executescript(SEED)
+    return open_sqlite(path, timeout_seconds)
+
+
 type Opener = Callable[[Path, float], Database]
 
-OPENERS: dict[str, Opener] = {"duckdb": open_duckdb}
+OPENERS: dict[str, Opener] = {"duckdb": open_duckdb, "sqlite": open_sqlite_file}
 
 
 @pytest.fixture(params=sorted(OPENERS))

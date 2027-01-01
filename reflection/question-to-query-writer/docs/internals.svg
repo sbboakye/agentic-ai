@@ -71,7 +71,7 @@ text{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,san
 <rect class="" x="565.6" y="48" width="14" height="14" rx="3" fill="#be185d" stroke="#be185d" stroke-width="0" />
 <text class="s " x="586.6" y="60" text-anchor="start">model.py</text>
 <rect class="" x="687.8000000000001" y="48" width="14" height="14" rx="3" fill="#15803d" stroke="#15803d" stroke-width="0" />
-<text class="s " x="708.8000000000001" y="60" text-anchor="start">database.py</text>
+<text class="s " x="708.8000000000001" y="60" text-anchor="start">databases/</text>
 <rect class="" x="20" y="78" width="920" height="60" rx="9" fill="#fff" stroke="#cbd5e1" stroke-width="1.5" />
 <g class="v1">
 <text class="c " x="480" y="103" text-anchor="middle">1. ask gets the first query</text>

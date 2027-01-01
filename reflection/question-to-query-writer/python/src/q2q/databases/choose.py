@@ -13,26 +13,39 @@ from q2q.databases.duckdb_file import open_duckdb_file
 from q2q.databases.gateway import open_sqlite
 from q2q.domain import Database, OpenFailed
 
-OPENERS: dict[str, Callable[[Path], Database]] = {
-    "duckdb": open_duckdb_file,
-    "sqlite": open_sqlite,
+# Gets the part of the address after the kind. Each plug decides what it means.
+type Opener = Callable[[str], Database | OpenFailed]
+
+
+def file_opener(open_file: Callable[[Path], Database]) -> Opener:
+    """For a database in one file: check the path, and that the file is readable."""
+
+    def open_location(location: str) -> Database | OpenFailed:
+        if not location:
+            return OpenFailed("The address needs a path after the colon.")
+        path = Path(location).expanduser()
+        if not path.is_file():
+            return OpenFailed(f"There is no file at {path}.")
+        database = open_file(path)
+        try:
+            database.read_tables()
+        except duckdb.Error as error:
+            return OpenFailed(f"Cannot open {path}: {error}")
+        return database
+
+    return open_location
+
+
+OPENERS: dict[str, Opener] = {
+    "duckdb": file_opener(open_duckdb_file),
+    "sqlite": file_opener(open_sqlite),
 }
 
 
 def open_database(address: str) -> Database | OpenFailed:
-    """Open a database, and read its tables once to prove that it works."""
+    """Find the plug for the kind of database, and let it open the rest."""
     kind, _, location = address.partition(":")
-    if kind not in OPENERS or ":" not in address:
+    if kind not in OPENERS:
         known = ", ".join(sorted(OPENERS))
         return OpenFailed(f"Start the address with a known kind: {known}.")
-    if not location:
-        return OpenFailed(f"The address needs a path, such as {kind}:my-file.")
-    path = Path(location).expanduser()
-    if not path.is_file():
-        return OpenFailed(f"There is no file at {path}.")
-    database = OPENERS[kind](path)
-    try:
-        database.read_tables()
-    except duckdb.Error as error:
-        return OpenFailed(f"Cannot open {path}: {error}")
-    return database
+    return OPENERS[kind](location)

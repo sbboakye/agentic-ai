@@ -53,7 +53,7 @@ flowchart LR
     A --> C
     F -->|version B| N[no_feedback]
     F -->|version C| O
-    O --> D[(DuckDB)]
+    O --> D[(Database)]
     A --> M[make_step]
     F --> M
     M -->|returns| S[step]
@@ -162,10 +162,37 @@ It saves a `measure-<date>.json` file, and the report next to it as a `.md` file
 uv run report results/measure-<date>.json
 ```
 
+## Use another database
+
+`ask` can answer questions about your own SQLite or DuckDB file. Result rows and text values from that file are sent to the model, so check that you may share them. This makes paid calls:
+
+```bash
+uv run --env-file .env ask --database sqlite:my.sqlite --notes my-notes.md "How many visits were there?"
+```
+
+It prints the same report as for the shop: the answer, the final query and each attempt.
+
+- **The address** starts with the kind of database, `sqlite:` or `duckdb:`, then the path.
+- **The notes** are optional. Write business rules there that the tables cannot show, such as "a cancelled visit does not count".
+- **The first use of SQLite** downloads a DuckDB extension, so it needs the internet once.
+
+### Add a new kind of database
+
+The main logic sees only the `Database` type in `domain.py`: one name and three functions. A *plug* is the code that provides them for one kind of database. SQLite already works through DuckDB, which attaches the file as read-only. To add a plug:
+
+1. Write a function in `python/src/q2q/databases/` that returns a `Database`.
+2. Add it to `OPENERS` in `databases/choose.py`. Your function gets the part of the address after the colon.
+3. Add it to `OPENERS` in `tests/test_contract.py`.
+4. Run the tests. The plug is ready when it keeps every promise in that file.
+
+For a database on a server, also use a database user that can only read.
+
 ## Where to look
 
 - [`FINDINGS.md`](FINDINGS.md): what the experiment showed
 - [`PLAN.md`](PLAN.md): the full design and the build steps
 - [`python/src/q2q/reflect.py`](python/src/q2q/reflect.py): the loop and its stop rules
 - [`python/src/q2q/prompts.py`](python/src/q2q/prompts.py): what the model is told
+- [`python/src/q2q/databases/`](python/src/q2q/databases/): the code for each kind of database
+- [`docs/2027-01-01-database-plugs-design.md`](docs/2027-01-01-database-plugs-design.md): why the databases are replaceable
 - [`python/eval/questions.py`](python/eval/questions.py): the 20 questions

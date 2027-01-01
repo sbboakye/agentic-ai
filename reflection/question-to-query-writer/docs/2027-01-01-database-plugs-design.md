@@ -1,6 +1,6 @@
 # Design: replaceable databases
 
-Status: waiting for approval. No code has changed.
+Status: built, with the changes listed in `2027-01-01-database-plugs-plan.md`.
 
 ## Goal
 

@@ -1,5 +1,7 @@
 import json
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -496,3 +498,111 @@ def test_ask_rejects_an_empty_question_before_any_call(
     monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never)
     with pytest.raises(SystemExit):
         ask_question(["  "])
+
+
+def never_a_client() -> anthropic.Anthropic:
+    raise AssertionError("must not create a client")
+
+
+@pytest.fixture
+def visits(tmp_path: Path) -> Path:
+    """A SQLite file that has nothing to do with the shop."""
+    path = tmp_path / "visits.sqlite"
+    with closing(sqlite3.connect(path)) as connection:
+        connection.executescript(
+            "CREATE TABLE visits (id INTEGER, place TEXT);"
+            "INSERT INTO visits VALUES (1, 'museum'), (2, 'park'), (3, 'museum');"
+        )
+    return path
+
+
+def test_ask_uses_the_chosen_database_and_its_notes(
+    visits: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    notes = tmp_path / "notes.md"
+    notes.write_text("A visit to a café counts twice.\n", encoding="utf-8")
+    sql = "SELECT count(*) AS n FROM visits WHERE place = 'museum'"
+    prompts: list[str] = []
+
+    def answer(request: dict[str, Any]) -> dict[str, str]:
+        prompts.append(request["system"])
+        if request["messages"][0]["content"] == "How many museum visits?":
+            return {"sql": sql}
+        return {"critique": "Fine", "verdict": "accept", "sql": sql}
+
+    client = fake_client(answer)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+
+    code = ask_question(
+        ["--database", f"sqlite:{visits}", "--notes", str(notes), "How many museum visits?"]
+    )
+
+    assert code == 0
+    assert "\n2\n" in capsys.readouterr().out.split("--- Attempt 1 ---")[0]
+    assert len(prompts) == 2  # the first query, then one review
+    for prompt in prompts:
+        assert "visits(id BIGINT, place VARCHAR)" in prompt
+        assert "A visit to a café counts twice." in prompt
+        assert "customers" not in prompt
+
+
+def test_ask_without_a_database_uses_the_shop(monkeypatch: pytest.MonkeyPatch) -> None:
+    prompts: list[str] = []
+
+    def answer(request: dict[str, Any]) -> dict[str, str]:
+        prompts.append(request["system"])
+        return {"critique": "Fine", "verdict": "accept", "sql": "SELECT 1"}
+
+    client = fake_client(answer)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+    ask_question(["How many customers are there?"])
+
+    assert prompts[0] == draft_prompt(SHOP)
+
+
+def test_ask_reports_a_missing_database(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never_a_client)
+
+    assert ask_question(["--database", f"sqlite:{tmp_path}/typo.sqlite", "How many?"]) == 1
+
+    assert "typo.sqlite" in capsys.readouterr().err
+
+
+def test_ask_reports_a_database_without_tables(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never_a_client)
+    (tmp_path / "empty.sqlite").touch()  # SQLite reads an empty file as a database
+
+    assert ask_question(["--database", f"sqlite:{tmp_path}/empty.sqlite", "How many?"]) == 1
+
+    assert "no tables" in capsys.readouterr().err
+
+
+def test_ask_reports_missing_notes(
+    visits: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never_a_client)
+
+    with pytest.raises(SystemExit) as stopped:
+        ask_question(["--database", f"sqlite:{visits}", "--notes", "no-notes.md", "How many?"])
+
+    assert stopped.value.code == 2
+    assert "no-notes.md" in capsys.readouterr().err
+
+
+def test_notes_need_a_database(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", never_a_client)
+
+    with pytest.raises(SystemExit) as stopped:
+        ask_question(["--notes", "notes.md", "How many?"])
+
+    assert stopped.value.code == 2
+    assert "--notes works only with --database" in capsys.readouterr().err

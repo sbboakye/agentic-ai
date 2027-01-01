@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import anthropic
 from pydantic import TypeAdapter
 
+from q2q.databases.choose import open_database
 from q2q.databases.duckdb_file import create_database, open_duckdb_file
 from q2q.domain import (
     AskDraft,
@@ -21,6 +22,7 @@ from q2q.domain import (
     ModelFailed,
     ModelResult,
     Observe,
+    OpenFailed,
     QueryError,
     QueryResult,
     QuestionText,
@@ -35,6 +37,7 @@ from q2q.model import MODEL, ask_draft, ask_review
 from q2q.prompts import (
     SHOP,
     Briefing,
+    brief,
     draft_prompt,
     review_message,
     review_prompt,
@@ -245,17 +248,59 @@ def create_shop(folder: str) -> Database:
     return open_duckdb_file(path)
 
 
+def open_chosen(address: str, rules: str) -> tuple[Database, Briefing] | OpenFailed:
+    """Open the database at an address, and describe it for the model."""
+    database = open_database(address)
+    if isinstance(database, OpenFailed):
+        return database
+    tables = database.read_tables()
+    if not tables:
+        return OpenFailed(f"There are no tables in {address}.")
+    return database, brief(database.dialect, tables, rules)
+
+
 def ask_question(arguments: Sequence[str] | None = None) -> int:
-    """Answer one question about the practice shop. This makes paid calls."""
+    """Answer one question about a database. This makes paid calls."""
     parser = argparse.ArgumentParser(prog="ask", description=ask_question.__doc__)
     parser.add_argument("question", help="the question, inside quotes")
-    question = QuestionText(parser.parse_args(arguments).question.strip())
+    parser.add_argument(
+        "--database",
+        metavar="ADDRESS",
+        help="such as sqlite:my.sqlite or duckdb:my.duckdb. Without it, ask uses the "
+        "practice shop. Result rows and text values from this database are sent to "
+        "the model.",
+    )
+    parser.add_argument(
+        "--notes",
+        metavar="FILE",
+        type=Path,
+        help="only with --database: a text file with the business rules",
+    )
+    options = parser.parse_args(arguments)
+    question = QuestionText(options.question.strip())
+    address: str | None = options.database
+    notes: Path | None = options.notes
     if not question:
         parser.error("the question is empty")
+    if notes is not None and address is None:
+        parser.error("--notes works only with --database")
+    rules = ""
+    if notes is not None:
+        try:
+            rules = notes.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as error:
+            parser.error(f"cannot read the notes in {notes}: {error}")
 
-    client = anthropic.Anthropic()
     with TemporaryDirectory() as folder:
-        tools = make_tools(client, create_shop(folder), SHOP)
+        if address is None:
+            database, briefing = create_shop(folder), SHOP
+        else:
+            chosen = open_chosen(address, rules)
+            if isinstance(chosen, OpenFailed):
+                print(f"No answer. {chosen.message}", file=sys.stderr)
+                return 1
+            database, briefing = chosen
+        tools = make_tools(anthropic.Anthropic(), database, briefing)
         draft, usage = tools.ask(question)
         if isinstance(draft, ModelFailed):
             print(f"No answer. The model call failed: {draft.reason}", file=sys.stderr)

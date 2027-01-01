@@ -38,7 +38,7 @@ from q2q.domain import (
     Usage,
 )
 from q2q.measure import Tools, no_feedback
-from q2q.prompts import draft_prompt, review_prompt
+from q2q.prompts import SHOP, draft_prompt, review_prompt
 from q2q.report import DraftRun, ReviewedRun
 
 COST = Usage(input_tokens=100, output_tokens=10, seconds=1.0)
@@ -285,9 +285,9 @@ def test_evaluate_b_reviews_every_draft_and_saves_the_critiques(
     review_messages: list[str] = []
 
     def answer(request: dict[str, Any]) -> dict[str, str]:
-        if request["system"] == draft_prompt():
+        if request["system"] == draft_prompt(SHOP):
             return {"sql": "SELECT 191"}
-        assert request["system"] == review_prompt()
+        assert request["system"] == review_prompt(SHOP)
         review_messages.append(request["messages"][0]["content"])
         return {"critique": "Off by one", "verdict": "revise", "sql": "SELECT 192"}
 
@@ -319,9 +319,9 @@ def test_evaluate_c_shows_the_result_and_finds_the_real_status_code(
     review_messages: list[str] = []
 
     def answer(request: dict[str, Any]) -> dict[str, str]:
-        if request["system"] == draft_prompt():
+        if request["system"] == draft_prompt(SHOP):
             return {"sql": guess}
-        assert request["system"] == review_prompt()  # the same prompt as version B
+        assert request["system"] == review_prompt(SHOP)  # the same prompt as version B
         message = request["messages"][0]["content"]
         review_messages.append(message)
         if "Query 2:" in message:
@@ -473,7 +473,7 @@ def test_ask_fails_when_the_last_query_has_an_error(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def answer(request: dict[str, Any]) -> dict[str, str]:
-        if request["system"] == draft_prompt():
+        if request["system"] == draft_prompt(SHOP):
             return {"sql": "SELECT nope"}
         return {"critique": "Fine", "verdict": "accept", "sql": "SELECT nope"}
 

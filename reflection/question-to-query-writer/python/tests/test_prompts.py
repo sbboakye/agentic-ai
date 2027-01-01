@@ -1,18 +1,32 @@
+from pathlib import Path
+
 from q2q.domain import (
     Attempt,
+    Column,
     NotRun,
     QueryError,
     QueryResult,
     QuestionText,
     RunState,
     Sql,
+    Table,
     TextColumn,
 )
-from q2q.prompts import SCHEMA_NOTES, draft_prompt, review_message, review_prompt
+from q2q.prompts import (
+    SCHEMA_NOTES,
+    SHOP,
+    brief,
+    draft_prompt,
+    review_message,
+    review_prompt,
+)
+
+# The prompts that the experiment used. FINDINGS.md depends on them.
+GOLDEN = Path(__file__).parent / "golden"
 
 
 def test_review_prompt_asks_for_the_critique_first() -> None:
-    prompt = review_prompt()
+    prompt = review_prompt(SHOP)
 
     assert prompt.index("1. critique") < prompt.index("2. verdict") < prompt.index("3. sql")
     assert SCHEMA_NOTES in prompt
@@ -66,8 +80,47 @@ def test_text_columns_do_not_change_the_message_of_version_b() -> None:
 def test_only_version_d_lists_the_values_in_the_first_prompt() -> None:
     text_columns = (TextColumn("orders", "status", ("CMP", "SHP")),)
 
-    assert "CMP" not in draft_prompt()
-    assert draft_prompt(text_columns) == (
-        f"{draft_prompt()}\nText columns with few different values:\n"
+    assert "CMP" not in draft_prompt(SHOP)
+    assert draft_prompt(SHOP, text_columns) == (
+        f"{draft_prompt(SHOP)}\nText columns with few different values:\n"
         "orders.status: 'CMP', 'SHP'\n"
     )
+
+
+def test_the_shop_prompts_never_change() -> None:
+    text_columns = (TextColumn("orders", "status", ("CMP", "SHP")),)
+
+    for name, prompt in (
+        ("draft", draft_prompt(SHOP)),
+        ("draft_with_values", draft_prompt(SHOP, text_columns)),
+        ("review", review_prompt(SHOP)),
+    ):
+        assert prompt == (GOLDEN / f"{name}.txt").read_text(encoding="utf-8")
+
+
+def test_a_briefing_lists_the_tables_and_the_rules() -> None:
+    tables = (Table("visits", (Column("id", "BIGINT"), Column("day", "DATE"))),)
+
+    assert brief("DuckDB", tables, "\nCount each visit once.\n\n").notes == (
+        "Database: DuckDB.\n\n"
+        "visits(id BIGINT, day DATE)\n\n"
+        "Rules:\nCount each visit once.\n"
+    )
+
+
+def test_a_briefing_without_rules_has_no_rules_heading() -> None:
+    tables = (Table("visits", (Column("id", "BIGINT"),)),)
+
+    for rules in ("", " \n"):
+        notes = brief("DuckDB", tables, rules).notes
+        assert notes == "Database: DuckDB.\n\nvisits(id BIGINT)\n"
+
+
+def test_other_databases_hear_nothing_about_the_shop() -> None:
+    briefing = brief("Snowflake", (Table("visits", (Column("id", "INT"),)),), "")
+
+    for prompt in (draft_prompt(briefing), review_prompt(briefing)):
+        assert "Snowflake" in prompt
+        assert "visits(id INT)" in prompt
+        for word in ("DuckDB", "customer", "orders"):
+            assert word not in prompt

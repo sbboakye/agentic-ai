@@ -32,7 +32,13 @@ from q2q.domain import (
 from q2q.grade import same_result
 from q2q.measure import Measurement, Tools, measure_question, no_feedback, run_loop
 from q2q.model import MODEL, ask_draft, ask_review
-from q2q.prompts import draft_prompt, review_message, review_prompt
+from q2q.prompts import (
+    SHOP,
+    Briefing,
+    draft_prompt,
+    review_message,
+    review_prompt,
+)
 from q2q.report import (
     DraftRun,
     Outcome,
@@ -213,19 +219,21 @@ def report(arguments: Sequence[str] | None = None) -> None:
     print(f"Saved: {write_report(path, scores)}")
 
 
-def make_tools(client: anthropic.Anthropic, database: Database) -> Tools:
+def make_tools(
+    client: anthropic.Anthropic, database: Database, briefing: Briefing
+) -> Tools:
     """Build the functions that reach the model and the database."""
     text_columns = database.read_text_columns()
 
     def ask(question: QuestionText) -> ModelResult[Sql]:
-        return ask_draft(client, draft_prompt(), question)
+        return ask_draft(client, draft_prompt(briefing), question)
 
     def ask_with_values(question: QuestionText) -> ModelResult[Sql]:
-        return ask_draft(client, draft_prompt(text_columns), question)
+        return ask_draft(client, draft_prompt(briefing, text_columns), question)
 
     def ask_for_review(state: RunState) -> ModelResult[Review]:
         message = review_message(state, text_columns)
-        return ask_review(client, review_prompt(), message)
+        return ask_review(client, review_prompt(briefing), message)
 
     return Tools(ask, ask_with_values, ask_for_review, database.run_query)
 
@@ -247,7 +255,7 @@ def ask_question(arguments: Sequence[str] | None = None) -> int:
 
     client = anthropic.Anthropic()
     with TemporaryDirectory() as folder:
-        tools = make_tools(client, create_shop(folder))
+        tools = make_tools(client, create_shop(folder), SHOP)
         draft, usage = tools.ask(question)
         if isinstance(draft, ModelFailed):
             print(f"No answer. The model call failed: {draft.reason}", file=sys.stderr)
@@ -297,7 +305,7 @@ def evaluate(arguments: Sequence[str] | None = None) -> None:
 
     print(f"Version {version}: asking {MODEL} {len(questions)} questions.")
     with TemporaryDirectory() as folder:
-        tools = make_tools(client, create_shop(folder))
+        tools = make_tools(client, create_shop(folder), SHOP)
         if version == "all":
             done = run_measurement(questions, tools, REPEATS, path)
             report_path = write_report(path, [each.score for each in done])

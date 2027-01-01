@@ -3,8 +3,20 @@
 Never put a reference query, an expected answer, or a status or payment code here.
 """
 
+from dataclasses import dataclass
+
 from q2q.describe import describe, describe_text_columns
-from q2q.domain import RunState, TextColumn
+from q2q.domain import RunState, Table, TextColumn
+
+
+@dataclass(frozen=True, slots=True)
+class Briefing:
+    """What the model is told about one database."""
+
+    dialect: str  # the kind of SQL to write, such as "DuckDB"
+    notes: str  # the tables and the business rules
+    edge_cases: str  # completes the check "Does it handle ... correctly?"
+
 
 # From appendix A of PLAN.md. Every version of the program gets the same notes.
 SCHEMA_NOTES = """\
@@ -27,8 +39,36 @@ Rules:
 - Amounts are in cents. Round them to the nearest whole cent.
 """
 
+SHOP = Briefing(
+    dialect="DuckDB",
+    notes=SCHEMA_NOTES,
+    edge_cases="nulls, the first and last day of a date range, and test customers",
+)
 
-def draft_prompt(text_columns: tuple[TextColumn, ...] = ()) -> str:
+
+def describe_table(table: Table) -> str:
+    """One line for a table, such as: visits(id BIGINT, day DATE)"""
+    columns = ", ".join(f"{column.name} {column.type}" for column in table.columns)
+    return f"{table.name}({columns})"
+
+
+def brief(dialect: str, tables: tuple[Table, ...], rules: str) -> Briefing:
+    """Describe any database. The rules are the facts that its tables cannot show."""
+    lines = [f"Database: {dialect}.", ""]
+    for table in tables:
+        lines.append(describe_table(table))
+    if rules.strip():
+        lines.extend(["", "Rules:", rules.strip()])
+    return Briefing(
+        dialect=dialect,
+        notes="\n".join(lines) + "\n",
+        edge_cases="nulls, and the first and last day of a date range,",
+    )
+
+
+def draft_prompt(
+    briefing: Briefing, text_columns: tuple[TextColumn, ...] = ()
+) -> str:
     """The system prompt for the first draft. The question is sent separately.
 
     Only version D passes text columns. It lists the same values that version C
@@ -36,16 +76,16 @@ def draft_prompt(text_columns: tuple[TextColumn, ...] = ()) -> str:
     """
     values = f"\n{describe_text_columns(text_columns)}\n" if text_columns else ""
     return f"""\
-Write a DuckDB SQL query that answers the user's question about the database below.
+Write a {briefing.dialect} SQL query that answers the user's question about the database below.
 Write exactly one SELECT statement. It may start with WITH or CTE.
 
-{SCHEMA_NOTES}{values}"""
+{briefing.notes}{values}"""
 
 
-def review_prompt() -> str:
+def review_prompt(briefing: Briefing) -> str:
     """The system prompt for a review. Versions B and C must use the same one."""
     return f"""\
-Review a DuckDB SQL query that was written to answer the user's question about the
+Review a {briefing.dialect} SQL query that was written to answer the user's question about the
 database below. The user message has the question and every query tried so far.
 Review the last query.
 
@@ -59,13 +99,13 @@ Reply in this order:
 Checks:
 - Does the query answer the exact question, with the right columns in the right order?
 - Could a join count the same row twice?
-- Does it handle nulls, the first and last day of a date range, and test customers
+- Does it handle {briefing.edge_cases}
   correctly?
 
 If the query is already right, accept it. Do not rewrite it for style, and do not
 invent problems.
 
-{SCHEMA_NOTES}"""
+{briefing.notes}"""
 
 
 def review_message(

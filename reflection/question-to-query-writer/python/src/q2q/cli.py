@@ -266,8 +266,8 @@ def ask_question(arguments: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--database",
         metavar="ADDRESS",
-        help="such as sqlite:my.sqlite or duckdb:my.duckdb. Without it, ask uses the "
-        "practice shop. Result rows and text values from this database are sent to "
+        help="such as sqlite:my.sqlite, duckdb:my.duckdb or "
+        "snowflake:DATABASE.SCHEMA. Without it, ask uses the practice shop. Result rows and text values from this database are sent to "
         "the model.",
     )
     parser.add_argument(

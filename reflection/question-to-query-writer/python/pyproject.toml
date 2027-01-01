@@ -7,6 +7,8 @@ dependencies = [
     "anthropic>=2.25.0",
     "duckdb>=2.0.1",
     "pydantic>=2.14.4",
+    "snowflake-connector-python>=5.4.0",
+    "sqlglot>=30.41.0",
 ]
 
 [project.scripts]
@@ -24,6 +26,7 @@ pythonpath = ["."]
 
 [dependency-groups]
 dev = [
+    "fakesnow>=0.15.1",
     "hypothesis>=6.179.0",
     "mypy>=2.5.0",
     "pytest>=9.2.0",

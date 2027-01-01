@@ -11,6 +11,7 @@ import duckdb
 
 from q2q.databases.duckdb_file import open_duckdb_file
 from q2q.databases.gateway import open_sqlite
+from q2q.databases.snowflake import open_snowflake
 from q2q.domain import Database, OpenFailed
 
 # Gets the part of the address after the kind. Each plug decides what it means.
@@ -39,6 +40,7 @@ def file_opener(open_file: Callable[[Path], Database]) -> Opener:
 OPENERS: dict[str, Opener] = {
     "duckdb": file_opener(open_duckdb_file),
     "sqlite": file_opener(open_sqlite),
+    "snowflake": open_snowflake,
 }
 
 

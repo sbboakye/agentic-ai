@@ -26,7 +26,7 @@ def test_opens_each_kind(tmp_path: Path) -> None:
 def test_an_unknown_kind_lists_the_known_ones(address: str) -> None:
     result = open_database(address)
     assert isinstance(result, OpenFailed)
-    assert "duckdb, sqlite" in result.message
+    assert "duckdb, snowflake, sqlite" in result.message
 
 
 def test_a_path_is_needed() -> None:

@@ -172,9 +172,33 @@ uv run --env-file .env ask --database sqlite:my.sqlite --notes my-notes.md "How 
 
 It prints the same report as for the shop: the answer, the final query and each attempt.
 
-- **The address** starts with the kind of database, `sqlite:` or `duckdb:`, then the path.
+- **The address** starts with the kind of database, `sqlite:` or `duckdb:`, then the path. Snowflake has its own section.
 - **The notes** are optional. Write business rules there that the tables cannot show, such as "a cancelled visit does not count".
 - **The first use of SQLite** downloads a DuckDB extension, so it needs the internet once.
+
+### Snowflake
+
+**The Snowflake plug is not yet tested on a real account.** Its tests use `fakesnow`, an imitation that runs on your computer. To try the real thing:
+
+1. Start a [free trial](https://docs.snowflake.com/en/user-guide/admin-trial-account).
+2. Run [`python/sql/snowflake-setup.sql`](python/sql/snowflake-setup.sql) there. It creates a user that can only read, and a small table.
+3. Add these settings to `python/.env`:
+
+```text
+SNOWFLAKE_ACCOUNT=your-organization-your-account
+SNOWFLAKE_USER=Q2Q_PROGRAM
+SNOWFLAKE_ROLE=Q2Q_READER
+SNOWFLAKE_WAREHOUSE=Q2Q_SMALL
+SNOWFLAKE_TOKEN=the-token-from-the-script
+```
+
+4. Run the shared tests on that account. They use a little Snowflake credit, but no model:
+
+```bash
+Q2Q_SNOWFLAKE_TEST=snowflake:Q2Q.PUBLIC uv run --env-file .env pytest tests/test_contract.py
+```
+
+Every test should pass, except one that is skipped because `fakesnow` ignores time limits. Then use the address with `ask`, as in `--database snowflake:Q2Q.PUBLIC`. Each `ask` runs one query per text column first, and Snowflake charges for that.
 
 ### Add a new kind of database
 

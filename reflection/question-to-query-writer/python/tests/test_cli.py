@@ -8,8 +8,10 @@ from pathlib import Path
 from typing import Any
 
 import anthropic
+import fakesnow
 import httpx2
 import pytest
+import snowflake.connector
 
 from eval.questions import QUESTIONS, Question
 from q2q.cli import (
@@ -606,3 +608,37 @@ def test_notes_need_a_database(
 
     assert stopped.value.code == 2
     assert "--notes works only with --database" in capsys.readouterr().err
+
+
+def test_ask_works_on_the_snowflake_imitation(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name in ("ACCOUNT", "USER", "ROLE", "WAREHOUSE", "TOKEN"):
+        monkeypatch.setenv(f"SNOWFLAKE_{name}", "fake")
+    sql = "SELECT count(*) AS n FROM visits WHERE place = 'museum'"
+    requests: list[dict[str, Any]] = []
+
+    def answer(request: dict[str, Any]) -> dict[str, str]:
+        requests.append(request)
+        if len(requests) == 1:
+            return {"sql": "SELECT count(*) AS n FROM visits WHERE place = 'Museum'"}
+        verdict = "revise" if len(requests) == 2 else "accept"
+        return {"critique": "Use small letters", "verdict": verdict, "sql": sql}
+
+    client = fake_client(answer)
+    monkeypatch.setattr("q2q.cli.anthropic.Anthropic", lambda: client)
+
+    with fakesnow.patch():
+        with closing(
+            snowflake.connector.connect(database="TRIPS", schema="PUBLIC")
+        ) as connection:
+            cursor = connection.cursor()
+            cursor.execute("CREATE TABLE visits (id INTEGER, place VARCHAR)")
+            cursor.execute("INSERT INTO visits VALUES (1, 'museum'), (2, 'park')")
+        code = ask_question(["--database", "snowflake:TRIPS.PUBLIC", "How many?"])
+
+    assert code == 0
+    assert "\n1\n" in capsys.readouterr().out.split("--- Attempt 1 ---")[0]
+    assert "Write a Snowflake SQL query" in requests[0]["system"]
+    assert "VISITS(ID NUMBER, PLACE TEXT)" in requests[0]["system"]
+    assert "VISITS.PLACE: 'museum', 'park'" in requests[1]["messages"][0]["content"]

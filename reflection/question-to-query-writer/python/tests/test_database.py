@@ -4,8 +4,8 @@ from pathlib import Path
 import duckdb
 import pytest
 
+from q2q.databases.common import MAX_ROWS, MAX_TEXT_VALUES
 from q2q.databases.duckdb_file import create_database, open_duckdb_file
-from q2q.databases.duckdb_shared import MAX_ROWS, MAX_TEXT_VALUES
 from q2q.domain import Column, QueryError, QueryResult, Sql, TextColumn
 
 ENDLESS = "SELECT count(*) FROM range(100000000000) a, range(1000000) b"

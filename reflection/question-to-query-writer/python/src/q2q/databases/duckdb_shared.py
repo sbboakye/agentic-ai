@@ -9,8 +9,13 @@ from threading import Timer
 
 import duckdb
 
+from q2q.databases.common import (
+    MAX_ROWS,
+    MAX_TEXT_VALUES,
+    group_columns,
+    text_values_query,
+)
 from q2q.domain import (
-    Column,
     Database,
     QueryError,
     QueryResult,
@@ -19,8 +24,6 @@ from q2q.domain import (
     TextColumn,
 )
 
-MAX_ROWS = 1000
-MAX_TEXT_VALUES = 20
 TIMEOUT_SECONDS = 5.0
 
 # Only the tables of the chosen database, and not DuckDB's own.
@@ -80,16 +83,8 @@ def run_query(
 
 def read_tables(connect: Connect) -> tuple[Table, ...]:
     """List every table, with its columns in their own order."""
-    columns: dict[str, list[Column]] = {}
     with connect() as connection:
-        for table, name, data_type in connection.execute(COLUMNS_QUERY).fetchall():
-            columns.setdefault(table, []).append(Column(name, data_type))
-    return tuple(Table(table, tuple(found)) for table, found in columns.items())
-
-
-def _quoted(name: str) -> str:
-    """Quote a table or column name, so any name is safe inside a query."""
-    return '"' + name.replace('"', '""') + '"'
+        return group_columns(connection.execute(COLUMNS_QUERY).fetchall())
 
 
 def read_text_columns(connect: Connect) -> tuple[TextColumn, ...]:
@@ -103,13 +98,8 @@ def read_text_columns(connect: Connect) -> tuple[TextColumn, ...]:
         for table, column, data_type in connection.execute(COLUMNS_QUERY).fetchall():
             if data_type != "VARCHAR":
                 continue
-            # One value more than the limit is enough to see that there are too many.
-            name = _quoted(column)
             try:
-                rows = connection.execute(
-                    f"SELECT DISTINCT {name} FROM {_quoted(table)} WHERE {name} "
-                    f"IS NOT NULL ORDER BY {name} LIMIT {MAX_TEXT_VALUES + 1}"
-                ).fetchall()
+                rows = connection.execute(text_values_query(table, column)).fetchall()
             except (duckdb.Error, UnicodeDecodeError):
                 continue  # One unreadable column must not hide the others.
             if 0 < len(rows) <= MAX_TEXT_VALUES:

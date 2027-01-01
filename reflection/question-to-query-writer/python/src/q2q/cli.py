@@ -14,12 +14,12 @@ from typing import TYPE_CHECKING
 import anthropic
 from pydantic import TypeAdapter
 
-from q2q.database import create_database, read_text_columns, run_query
+from q2q.databases.duckdb_file import create_database, open_duckdb_file
 from q2q.domain import (
     AskDraft,
+    Database,
     ModelFailed,
     ModelResult,
-    Observation,
     Observe,
     QueryError,
     QueryResult,
@@ -213,9 +213,9 @@ def report(arguments: Sequence[str] | None = None) -> None:
     print(f"Saved: {write_report(path, scores)}")
 
 
-def make_tools(client: anthropic.Anthropic, database: Path) -> Tools:
+def make_tools(client: anthropic.Anthropic, database: Database) -> Tools:
     """Build the functions that reach the model and the database."""
-    text_columns = read_text_columns(database)
+    text_columns = database.read_text_columns()
 
     def ask(question: QuestionText) -> ModelResult[Sql]:
         return ask_draft(client, draft_prompt(), question)
@@ -227,17 +227,14 @@ def make_tools(client: anthropic.Anthropic, database: Path) -> Tools:
         message = review_message(state, text_columns)
         return ask_review(client, review_prompt(), message)
 
-    def observe(sql: Sql) -> Observation:
-        return run_query(database, sql)
-
-    return Tools(ask, ask_with_values, ask_for_review, observe)
+    return Tools(ask, ask_with_values, ask_for_review, database.run_query)
 
 
-def create_shop(folder: str) -> Path:
+def create_shop(folder: str) -> Database:
     """Create the practice database in a folder."""
-    database = Path(folder) / "shop.duckdb"
-    create_database(database, (PROJECT / "sql" / "seed.sql").read_text())
-    return database
+    path = Path(folder) / "shop.duckdb"
+    create_database(path, (PROJECT / "sql" / "seed.sql").read_text())
+    return open_duckdb_file(path)
 
 
 def ask_question(arguments: Sequence[str] | None = None) -> int:

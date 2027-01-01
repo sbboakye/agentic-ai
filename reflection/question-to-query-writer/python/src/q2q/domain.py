@@ -45,6 +45,31 @@ class TextColumn:
     values: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class Column:
+    name: str
+    type: str
+
+
+@dataclass(frozen=True, slots=True)
+class Table:
+    name: str
+    columns: tuple[Column, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class Database:
+    """What every database must provide.
+
+    The main logic sees only this. tests/test_contract.py checks each promise.
+    """
+
+    dialect: str  # the name the prompt uses, such as "DuckDB"
+    read_tables: Callable[[], tuple[Table, ...]]
+    read_text_columns: Callable[[], tuple[TextColumn, ...]]
+    run_query: Callable[[Sql], QueryResult | QueryError]
+
+
 type Observation = QueryResult | QueryError | NotRun
 
 

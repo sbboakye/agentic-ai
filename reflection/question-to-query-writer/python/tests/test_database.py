@@ -4,34 +4,29 @@ from pathlib import Path
 import duckdb
 import pytest
 
-from q2q.database import (
-    MAX_ROWS,
-    MAX_TEXT_VALUES,
-    create_database,
-    read_text_columns,
-    run_query,
-)
-from q2q.domain import QueryError, QueryResult, Sql, TextColumn
+from q2q.databases.duckdb_file import create_database, open_duckdb_file
+from q2q.databases.duckdb_shared import MAX_ROWS, MAX_TEXT_VALUES
+from q2q.domain import Column, QueryError, QueryResult, Sql, TextColumn
 
 ENDLESS = "SELECT count(*) FROM range(100000000000) a, range(1000000) b"
 
 
 def error_message(path: Path, sql: str) -> str:
-    result = run_query(path, Sql(sql))
+    result = open_duckdb_file(path).run_query(Sql(sql))
     assert isinstance(result, QueryError), result
     return result.message
 
 
 def test_returns_columns_and_rows(shop: Path) -> None:
     sql = "SELECT order_id, status FROM orders ORDER BY order_id LIMIT 2"
-    assert run_query(shop, Sql(sql)) == QueryResult(
+    assert open_duckdb_file(shop).run_query(Sql(sql)) == QueryResult(
         columns=("order_id", "status"), rows=((1, "CMP"), (2, "SHP"))
     )
 
 
 def test_empty_result_keeps_its_columns(shop: Path) -> None:
     sql = "SELECT order_id FROM orders WHERE status = 'completed'"
-    assert run_query(shop, Sql(sql)) == QueryResult(columns=("order_id",), rows=())
+    assert open_duckdb_file(shop).run_query(Sql(sql)) == QueryResult(columns=("order_id",), rows=())
 
 
 @pytest.mark.parametrize(
@@ -39,7 +34,7 @@ def test_empty_result_keeps_its_columns(shop: Path) -> None:
     ["SELECT 1;", "WITH t AS (SELECT 1 AS n) SELECT n FROM t", "-- note\nSELECT 1"],
 )
 def test_accepts_one_select_however_it_is_written(shop: Path, sql: str) -> None:
-    result = run_query(shop, Sql(sql))
+    result = open_duckdb_file(shop).run_query(Sql(sql))
     assert isinstance(result, QueryResult)
     assert result.rows == ((1,),)
 
@@ -85,7 +80,7 @@ def test_malformed_text_is_a_value(shop: Path) -> None:
 
 def test_stops_a_query_that_never_finishes(shop: Path) -> None:
     started = time.monotonic()
-    result = run_query(shop, Sql(ENDLESS), timeout_seconds=0.3)
+    result = open_duckdb_file(shop, timeout_seconds=0.3).run_query(Sql(ENDLESS))
     assert result == QueryError("Query stopped: it ran longer than 0.3 seconds.")
     assert time.monotonic() - started < 3
 
@@ -97,24 +92,24 @@ def test_default_time_limit_is_five_seconds(shop: Path) -> None:
 
 
 def test_keeps_at_most_1000_rows(shop: Path) -> None:
-    result = run_query(shop, Sql("SELECT * FROM range(5000)"))
+    result = open_duckdb_file(shop).run_query(Sql("SELECT * FROM range(5000)"))
     assert isinstance(result, QueryResult)
     assert len(result.rows) == MAX_ROWS == 1000
 
 
 def test_missing_database_is_our_fault_so_it_raises(tmp_path: Path) -> None:
     with pytest.raises(duckdb.IOException):
-        run_query(tmp_path / "missing.duckdb", Sql("SELECT 1"))
+        open_duckdb_file(tmp_path / "missing.duckdb").run_query(Sql("SELECT 1"))
 
 
 def test_text_columns_show_the_real_status_codes(shop: Path) -> None:
-    found = read_text_columns(shop)
+    found = open_duckdb_file(shop).read_text_columns()
 
     assert TextColumn("orders", "status", ("CMP", "CXL", "RTN", "SHP")) in found
 
 
 def test_text_columns_leave_out_columns_with_many_values(shop: Path) -> None:
-    names = [(found.table, found.column) for found in read_text_columns(shop)]
+    names = [(found.table, found.column) for found in open_duckdb_file(shop).read_text_columns()]
 
     assert ("customers", "full_name") not in names
     assert ("customers", "signed_up_on") not in names
@@ -135,7 +130,7 @@ def test_text_columns_keep_exactly_the_limit_and_skip_nulls(tmp_path: Path) -> N
         """,
     )
 
-    found = read_text_columns(path)
+    found = open_duckdb_file(path).read_text_columns()
 
     assert [(each.table, each.column) for each in found] == [("a", "fits")]
     assert len(found[0].values) == MAX_TEXT_VALUES
@@ -145,4 +140,17 @@ def test_text_columns_accept_unusual_names(tmp_path: Path) -> None:
     path = tmp_path / "names.duckdb"
     create_database(path, 'CREATE TABLE "my ""order" AS SELECT \'x\' AS "group"')
 
-    assert read_text_columns(path) == (TextColumn('my "order', "group", ("x",)),)
+    assert open_duckdb_file(path).read_text_columns() == (TextColumn('my "order', "group", ("x",)),)
+
+
+def test_lists_tables_with_their_columns_in_order(shop: Path) -> None:
+    tables = open_duckdb_file(shop).read_tables()
+
+    names = [table.name for table in tables]
+    assert names == ["customers", "order_items", "orders", "payments", "products"]
+    assert tables[2].columns == (
+        Column("order_id", "BIGINT"),
+        Column("customer_id", "BIGINT"),
+        Column("ordered_at", "TIMESTAMP"),
+        Column("status", "VARCHAR"),
+    )

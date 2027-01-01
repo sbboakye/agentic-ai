@@ -1,20 +1,39 @@
-"""Effect: run one untrusted query safely."""
+"""Effect: run one untrusted query safely, over any DuckDB connection.
 
-from pathlib import Path
+Each plug passes in `connect`, which opens a read-only connection with its
+settings locked. This module works the same way for all of them.
+"""
+
+from collections.abc import Callable
 from threading import Timer
 
 import duckdb
 
-from q2q.domain import QueryError, QueryResult, Sql, TextColumn
+from q2q.domain import (
+    Column,
+    Database,
+    QueryError,
+    QueryResult,
+    Sql,
+    Table,
+    TextColumn,
+)
 
 MAX_ROWS = 1000
 MAX_TEXT_VALUES = 20
+TIMEOUT_SECONDS = 5.0
 
+# Only the tables of the chosen database, and not DuckDB's own.
+COLUMNS_QUERY = """
+SELECT table_name, column_name, data_type
+FROM duckdb_columns()
+WHERE NOT internal
+  AND database_name = current_database()
+  AND schema_name = current_schema()
+ORDER BY table_name, column_index
+"""
 
-def create_database(path: Path, seed_sql: str) -> None:
-    """Create a new database file from our own seed script."""
-    with duckdb.connect(str(path)) as connection:
-        connection.execute(seed_sql)
+type Connect = Callable[[], duckdb.DuckDBPyConnection]
 
 
 def _run_select(
@@ -33,22 +52,14 @@ def _run_select(
 
 
 def run_query(
-    path: Path, sql: Sql, timeout_seconds: float = 5
+    connect: Connect, sql: Sql, timeout_seconds: float
 ) -> QueryResult | QueryError:
     """Run one SELECT. A bad query returns a QueryError and never raises.
 
-    A missing or broken database file still raises, because the model did not
+    A missing or broken database still raises, because the model did not
     cause it and cannot fix it by rewriting the query.
     """
-    with duckdb.connect(
-        str(path),
-        read_only=True,
-        config={
-            "enable_external_access": "false",
-            "lock_configuration": "true",
-            "memory_limit": "1GB",
-        },
-    ) as connection:
+    with connect() as connection:
         timer = Timer(timeout_seconds, connection.interrupt)
         timer.start()
         try:
@@ -66,25 +77,31 @@ def run_query(
             timer.join()
 
 
+def read_tables(connect: Connect) -> tuple[Table, ...]:
+    """List every table, with its columns in their own order."""
+    columns: dict[str, list[Column]] = {}
+    with connect() as connection:
+        for table, name, data_type in connection.execute(COLUMNS_QUERY).fetchall():
+            columns.setdefault(table, []).append(Column(name, data_type))
+    return tuple(Table(table, tuple(found)) for table, found in columns.items())
+
+
 def _quoted(name: str) -> str:
     """Quote a table or column name, so any name is safe inside a query."""
     return '"' + name.replace('"', '""') + '"'
 
 
-def read_text_columns(path: Path) -> tuple[TextColumn, ...]:
+def read_text_columns(connect: Connect) -> tuple[TextColumn, ...]:
     """Find each text column with few different values, such as a status code.
 
     Nulls do not count as a value. A column with more than MAX_TEXT_VALUES
     different values, such as a name, is left out.
     """
     found: list[TextColumn] = []
-    with duckdb.connect(str(path), read_only=True) as connection:
-        names = connection.execute(
-            "SELECT table_name, column_name FROM duckdb_columns() "
-            "WHERE NOT internal AND data_type = 'VARCHAR' "
-            "ORDER BY table_name, column_index"
-        ).fetchall()
-        for table, column in names:
+    with connect() as connection:
+        for table, column, data_type in connection.execute(COLUMNS_QUERY).fetchall():
+            if data_type != "VARCHAR":
+                continue
             # One value more than the limit is enough to see that there are too many.
             name = _quoted(column)
             rows = connection.execute(
@@ -95,3 +112,18 @@ def read_text_columns(path: Path) -> tuple[TextColumn, ...]:
                 values = tuple(row[0] for row in rows)
                 found.append(TextColumn(table, column, values))
     return tuple(found)
+
+
+def make_database(connect: Connect, timeout_seconds: float) -> Database:
+    """Build the functions of the contract from one way to connect."""
+
+    def tables() -> tuple[Table, ...]:
+        return read_tables(connect)
+
+    def text_columns() -> tuple[TextColumn, ...]:
+        return read_text_columns(connect)
+
+    def query(sql: Sql) -> QueryResult | QueryError:
+        return run_query(connect, sql, timeout_seconds)
+
+    return Database("DuckDB", tables, text_columns, query)

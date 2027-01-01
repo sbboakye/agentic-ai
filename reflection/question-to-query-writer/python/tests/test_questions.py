@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 from eval.questions import QUESTIONS, Question
-from q2q.database import run_query
+from q2q.databases.duckdb_file import open_duckdb_file
 from q2q.domain import QueryResult, Sql
 from q2q.grade import same_result
 
@@ -13,7 +13,7 @@ from q2q.grade import same_result
 def test_reference_query_gives_the_expected_answer(
     shop: Path, question: Question
 ) -> None:
-    result = run_query(shop, Sql(question.reference_sql))
+    result = open_duckdb_file(shop).run_query(Sql(question.reference_sql))
     assert isinstance(result, QueryResult), result
     assert same_result(question.expected, result.rows, question.ordered), result.rows
 

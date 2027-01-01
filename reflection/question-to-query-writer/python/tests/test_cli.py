@@ -20,7 +20,7 @@ from q2q.cli import (
     run_reviewed,
     save,
 )
-from q2q.database import run_query
+from q2q.databases.duckdb_file import open_duckdb_file
 from q2q.domain import (
     AskDraft,
     AskReview,
@@ -47,7 +47,7 @@ C1 = QUESTIONS[0]
 
 @pytest.fixture
 def observe(shop: Path) -> Observe:
-    return lambda sql: run_query(shop, sql)
+    return open_duckdb_file(shop).run_query
 
 
 def test_a_right_query_is_correct(observe: Observe) -> None:

@@ -11,7 +11,7 @@ Read `../PLAN.md` before starting work. Work on one step at a time and stop at i
 
 ## Code rules
 - Functional style: frozen dataclasses, pure functions, no classes with behaviour.
-- Effects live only in `database.py`, `model.py` and `cli.py`. Pass them in as functions.
+- Effects live only in `databases/`, `model.py` and `cli.py`. Pass them in as functions.
 - Expected failures are return values, not exceptions.
 - `uv run mypy --strict src` and `uv run pytest` must pass before a step is done.
 - Tests never call the real model.
